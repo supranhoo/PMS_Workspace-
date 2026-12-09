@@ -141,3 +141,27 @@ test('assignment and attachment eligibility rechecked under lock',()=>{
  f.as('member@example.test');f.onNextLock(()=>{f.tables.Tasks[1][3]='admin@example.test'});
  assert.throws(()=>f.run(`addAttachment('${id}','Link','https://docs.google.com/document/d/example/edit')`),/Not permitted/);assert.equal(f.tables.Attachments.length,1);
 });
+
+test('Team Lead sees and edits only self and active direct reports',()=>{
+ const f=fixture();f.run('initializeWorkspace()');
+ for(const [email,role] of [['lead@example.test','Team Lead'],['direct@example.test','Member'],['outside@example.test','Member'],['nested@example.test','Member']]) f.run("saveTeamUser("+JSON.stringify(email)+","+JSON.stringify(role)+")");
+ for(const [email,manager] of [['direct@example.test','lead@example.test'],['nested@example.test','direct@example.test'],['outside@example.test','admin@example.test']])f.run("saveUserProfile("+JSON.stringify({email,name:'Synthetic profile',manager})+")");
+ for(const owner of ['lead@example.test','direct@example.test','outside@example.test','nested@example.test',''])f.run("saveTask("+JSON.stringify({title:'Synthetic task '+owner,stream:'General Tasks',owner,priority:'Medium',status:'To Do',due:'2026-12-12',nextAction:'Review'})+")");
+ const [own,direct,outside,nested,unassigned]=f.tables.Tasks.slice(1).map(r=>r[0]);
+ f.run("createCommitment("+JSON.stringify(direct)+",'2026-12-10','Direct report commitment')");
+ f.run("createCommitment("+JSON.stringify(outside)+",'2026-12-10','Other commitment')");
+ f.as('lead@example.test');
+ assert.deepEqual(Array.from(f.run('listTasks().tasks.map(t=>t.id)')),[own,direct]);
+ assert.deepEqual(Array.from(f.run('timelineData().items.map(t=>t.id)')),[own,direct]);
+ assert.equal(f.run("commitments('2026-12-10').items.length"),1);
+ f.run("moveTask("+JSON.stringify(direct)+",'1','In Progress')");
+ assert.equal(f.tables.Tasks[2][5],'In Progress');
+ for(const id of [outside,nested,unassigned]){for(const method of ['taskDetails','taskHistory','taskAttachments'])assert.throws(()=>f.run(method+'('+JSON.stringify(id)+')'),/Task not found/);assert.throws(()=>f.run("moveTask("+JSON.stringify(id)+",'1','In Progress')"),/Task not found/);}
+ assert.throws(()=>f.run("operations('2026-12')"),/restricted/);
+ assert.throws(()=>f.run("adminProfiles()"),/Admin only/);
+ assert.throws(()=>f.run("managementReport('2026-12-01','2026-12-09')"),/Admin only/);
+ assert.throws(()=>f.run("saveTask({title:'New task'})"),/Only admin/);
+ f.as('admin@example.test');f.run("saveUserProfile({email:'direct@example.test',name:'Synthetic profile',manager:'admin@example.test'})");
+ f.as('lead@example.test');assert.deepEqual(Array.from(f.run('listTasks().tasks.map(t=>t.id)')),[own]);
+ assert.throws(()=>f.run('taskDetails('+JSON.stringify(direct)+')'),/Task not found/);
+});
