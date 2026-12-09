@@ -43,7 +43,7 @@ function saveTask(input){
  }finally{lock.releaseLock();}
 }
 
-const EXTRA_TABLES={PMS_Snapshot:['month','date','counts','reportedTotal','actor','updated'],Org_KPI:['owner','mapped','propagated','actor','updated'],Compliance_Log:['date','check','status','evidence','actor','updated'],Subtasks:['id','taskId','title','status','updated','actor'],Comments:['id','taskId','timestamp','author','comment'],Daily_Review:['id','date','taskId','decision','actor','timestamp']};
+const EXTRA_TABLES={Workflow_Meta:['taskId','reference','department','startDate','updated'],PMS_Snapshot:['month','date','counts','reportedTotal','actor','updated'],Org_KPI:['owner','mapped','propagated','actor','updated'],Compliance_Log:['date','check','status','evidence','actor','updated'],Subtasks:['id','taskId','title','status','updated','actor'],Comments:['id','taskId','timestamp','author','comment'],Daily_Review:['id','date','taskId','decision','actor','timestamp']};
 function migrateWorkspace_(){
  const admin=(PropertiesService.getScriptProperties().getProperty('ADMIN_EMAIL')||'').toLowerCase();
  if(!admin||Session.getEffectiveUser().getEmail().toLowerCase()!==admin)throw Error('Owner only');
@@ -68,3 +68,24 @@ function operations(month){const u=auth_();if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(mo
 function saveSnapshot(month,date,counts,total){const u=admin_();if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||!date||date_(date)!==date||date>today_()||!Array.isArray(counts)||counts.length!==PMS_STAGES.length)throw Error('Invalid snapshot');const row=[month,date,JSON.stringify(counts.map(integer_)),String(integer_(total)),u.email,new Date().toISOString()];upsert_('PMS_Snapshot',r=>r[0]===month&&r[1]===date,row);return operations(month);}
 function saveOrgKpi(month,owner,mapped,propagated){const u=admin_();owner=clean_(owner,200);mapped=integer_(mapped);propagated=integer_(propagated);if(!owner||propagated>mapped)throw Error('Invalid owner or counts');upsert_('Org_KPI',r=>r[0].toLowerCase()===owner.toLowerCase(),[owner,String(mapped),String(propagated),u.email,new Date().toISOString()]);return operations(month);}
 function saveCompliance(month,name,status,evidence){const u=auth_();if(u.role==='Viewer')throw Error('Read only');const d=operations(month);if(!d.checks.some(c=>c.name===name)||!['Pending','Done','Blocked'].includes(status))throw Error('Invalid check');evidence=clean_(evidence,1000);if(status!=='Pending'&&!evidence)throw Error('Evidence or blocker required');upsert_('Compliance_Log',r=>r[0]===d.date&&r[1]===name,[d.date,name,status,evidence,u.email,new Date().toISOString()]);return operations(month);}
+
+const WORKFLOW_TEMPLATES={
+ 'New Joiner KRA':['Employee master received','Reporting hierarchy confirmed','KRA draft prepared','Reporting Manager review','Final approval and weightage validation','KRA uploaded to PMS','Employee training and communication','Workflow and mapping validation'],
+ 'KRA Mapping':['Collect departmental KRA draft','Validate KRA and KPI definitions','Confirm targets and weightage','Department Head review','Final approval','Upload and validate in PMS'],
+ 'Policy Management':['Prepare draft','HR Head review','Division Head review','Management approval','Finalize policy','Publish on HRMS','Employee communication and training'],
+ 'LMS Development':['Requirement definition','Design and acceptance criteria','Development','Functional testing','User acceptance','Production release and verification']
+};
+function workflowBoard(){const d=listTasks(),subs=tableRows_('Subtasks'),meta=tableRows_('Workflow_Meta');return {user:d.user,users:users_().filter(x=>x.role!=='Viewer').map(x=>x.email),templates:WORKFLOW_TEMPLATES,items:d.tasks.filter(t=>Object.hasOwn(WORKFLOW_TEMPLATES,t.stream)).map(t=>{const m=meta.find(r=>r[0]===t.id),s=subs.filter(r=>r[1]===t.id);return {...t,reference:m?m[1]:'',department:m?m[2]:'',startDate:m?m[3]:'',milestones:s.map(r=>({id:r[0],title:r[2],done:r[3]==='Done'}))};})};}
+function createWorkflow(input){
+ const u=admin_(),stream=String(input.stream),title=clean_(input.title,200),owner=String(input.owner).toLowerCase(),due=date_(input.due),start=date_(input.startDate),reference=clean_(input.reference,150),department=clean_(input.department,150);
+ if(!Object.hasOwn(WORKFLOW_TEMPLATES,stream)||!title||!due||!start||due<start||!users_().some(x=>x.email===owner&&x.role!=='Viewer'))throw Error('Invalid workflow fields');
+ const l=LockService.getScriptLock();l.waitLock(10000);
+ try{const id=Utilities.getUuid(),now=new Date().toISOString(),steps=WORKFLOW_TEMPLATES[stream];
+ appendText_('Tasks',[id,title,stream,owner,'Medium','To Do',due,due,'',steps[0],now,'1']);
+ appendText_('Workflow_Meta',[id,reference,department,start,now]);
+ const sheet=db_().getSheetByName('Subtasks'),rows=steps.map(s=>[Utilities.getUuid(),id,s,'Open',now,u.email]);sheet.getRange(sheet.getLastRow()+1,1,rows.length,6).setNumberFormat('@').setValues(rows);
+ appendText_('Activity',[now,u.email,id,'Workflow created',JSON.stringify({stream,reference,department})]);return id;
+ }finally{l.releaseLock();}
+}
+function listTeamUsers(){admin_();return users_();}
+function saveTeamUser(email,role){const u=admin_();email=String(email||'').trim().toLowerCase();if(!/^[a-z0-9][a-z0-9._%+\-]*@[a-z0-9.-]+\.[a-z]{2,}$/i.test(email)||!['Admin','Member','Viewer'].includes(role))throw Error('Invalid account or role');const owner=(PropertiesService.getScriptProperties().getProperty('ADMIN_EMAIL')||'').trim().toLowerCase();if((email===owner||email===u.email)&&role!=='Admin')throw Error('Cannot downgrade owner or own admin account');const l=LockService.getScriptLock();l.waitLock(10000);try{const rows=tableRows_('Users'),i=rows.findIndex(r=>r[0].trim().toLowerCase()===email);if(role==='Viewer'&&tableRows_('Tasks').some(r=>r[3]===email&&!['Completed','Cancelled'].includes(r[5])))throw Error('Reassign open tasks before changing to Viewer');const sheet=db_().getSheetByName('Users');sheet.getRange(i<0?sheet.getLastRow()+1:i+2,1,1,2).setNumberFormat('@').setValues([[email,role]]);appendText_('Activity',[new Date().toISOString(),u.email,'','User role updated',JSON.stringify({email,role})]);return users_();}finally{l.releaseLock();}}
