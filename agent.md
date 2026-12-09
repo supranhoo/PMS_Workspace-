@@ -30,7 +30,7 @@ Read in this order:
 
 The baseline is the latest verified application commit, not necessarily current HEAD after documentation edits. Recheck before working. Automated browser tests run the actual HTML with synthetic RPC responses; they do not authenticate to Google or validate live writes. A successful CLASP publish does not prove live application acceptance.
 
-**Active implementation task:** P0-002 authorization regression audit (2026-12-09; ChatGPT; starting SHA 527b69cb). Resume with P0-001 authorization design and P0-002 regression audit below; do not create a Team Lead role until the scope contract is approved and tested. Independently actionable safety/test improvements can proceed without expanding user access. The next implementation should not duplicate already completed modules.
+**Active implementation task:** P0-002 authorization regression audit — READY_FOR_TEST (automated checks passed; matching staging publication not yet verified). P0-001 detailed Team Lead scope proposal is documented; owner decision pending. See [access control audit](docs/ACCESS_CONTROL.md). Resume with P0-001 authorization design and P0-002 regression audit below; do not create a Team Lead role until the scope contract is approved and tested. Independently actionable safety/test improvements can proceed without expanding user access. The next implementation should not duplicate already completed modules.
 
 ## 3. Where to work
 | Path | Responsibility |
@@ -75,8 +75,8 @@ Priority: P0 = production/safety gate; P1 = approved redesign completion or qual
 
 | ID | Priority | Work item | Status | Dependency / next action |
 |---|---|---|---|---|
-| P0-001 | P0 | Team Lead scoped permission contract | AWAITING_APPROVAL | ADR-013 is proposed. Map all RPCs, draft explicit direct-report/workstream policy and obtain owner approval before adding role or changing visibility. |
-| P0-002 | P0 | Authorization regression audit | IN_PROGRESS | Enumerate public RPCs, identify object/record-level write and read paths, test unknown/inactive/member/viewer denial, owner protections and races. Fix verified defects without broadening access. |
+| P0-001 | P0 | Team Lead scoped permission contract | AWAITING_APPROVAL | RPC inventory and proposed direct-report scope in docs/ACCESS_CONTROL.md. Confirm Member/Viewer visibility, commitment transfers, historical records and deadline approval before adding role. |
+| P0-002 | P0 | Authorization regression audit | READY_FOR_TEST | Code b8eb026; tests dbb6ded (27 + 2 passed, checks 48268655289). Audit inventory 2d742a0. Verify matching/latest staging publish; review remaining commitment-transfer and live identity risks, then close this code audit and transfer verified baseline. |
 | P0-003 | P0 | Team Lead implementation | BLOCKED | Depends on P0-001 approved contract and P0-002 baseline. Implement central backend policy and all dependent endpoints, then UI. |
 | P0-004 | P0 | Authenticated multi-user access validation | BLOCKED | Owner-controlled test Google accounts and approved staging access required. Confirm active identity, including cross-domain where intended. |
 | P0-005 | P0 | Live functional acceptance | BLOCKED | Authenticated access and safe test data; follow deployment runbook, record evidence without HR data. |
@@ -156,7 +156,14 @@ Copy and fill only factual information; keep the newest entry first and archive 
     Next exact action:
     SSOT / ADR / README transfer status:
 
-### Latest session checkpoint — 2026-12-09
+### Latest session checkpoint — 2026-12-09 (v2.1 authorization audit)
+- Task: P0-002; starting SHA 527b69cb; backend b8eb026; tests dbb6ded; audit doc 2d742a0.
+- Implemented locked reauthorization and target eligibility checks; existing roles unchanged. New commitments require eligible owner. No live data edits or access changes.
+- Verified CI: [48268655289](https://github.com/supranhoo/PMS_Workspace-/actions/runs/48268655289), 27 backend tests and two browser scenarios passed. The same commit's deploy was cancelled by newer work; [48268832228](https://github.com/supranhoo/PMS_Workspace-/actions/runs/48268832228) was running at last check. Do not label latest patch deployed until verified.
+- Next exact action: check latest matching publication, record verified evidence and close P0-002 code audit. Confirm detailed scope in docs/ACCESS_CONTROL.md before P0-003; no automatic role grants. Live UAT remains separate.
+- SSOT/ADR/README updated with code-level status and limitations; transfer ledger remains pending final staging verification.
+
+### Prior session checkpoint — 2026-12-09
 - Objective: create durable cross-agent handover and transfer rules; do not modify application behavior.
 - Starting baseline: 1eba276d19a27efaf3b66eda6ded3e06a0e91ec3; feature/team-workflows.
 - Verified: 22 backend tests, 2 Chromium scenarios, staging publication successful. Private backup copy and key table verification were completed previously; full restore still pending.
