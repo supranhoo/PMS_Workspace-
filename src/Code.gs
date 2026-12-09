@@ -132,3 +132,14 @@ function addWorkstream(name){const u=admin_();name=clean_(name,100);if(!name||['
 function saveTemplate(stream,steps){const u=admin_();if(!streams_().includes(stream)||!Array.isArray(steps)||steps.length<1||steps.length>30)throw Error('Select a workstream and 1–30 milestones');steps=steps.map(s=>clean_(s,300));if(steps.some(s=>!s)||new Set(steps.map(s=>s.toLowerCase())).size!==steps.length)throw Error('Milestones must be unique and nonempty');upsert_('Template_Config',r=>r[0]===stream,[stream,JSON.stringify(steps),new Date().toISOString(),u.email]);return workspaceConfig();}
 function taskAttachments(id){taskAccess_(id,false);return tableRows_('Attachments').filter(r=>r[1]===id).map(r=>({id:r[0],label:r[2],url:r[3],actor:r[4],date:r[5]}));}
 function addAttachment(id,label,url){const {u}=taskAccess_(id,true);label=clean_(label,200);url=String(url||'').trim();if(!label||url.length>1500||!/^https:\/\/(drive\.google\.com|docs\.google\.com)\/[a-zA-Z0-9_/?&=.%#-]+$/.test(url))throw Error('Use a valid Google Drive or Docs HTTPS link');const l=LockService.getScriptLock();l.waitLock(10000);try{appendText_('Attachments',[Utilities.getUuid(),id,label,url,u.email,new Date().toISOString()]);}finally{l.releaseLock();}return taskAttachments(id);}
+
+// Editor entry point: underscore-suffixed helpers are hidden from the run menu.
+function initializeWorkspace(){
+ const p=PropertiesService.getScriptProperties();
+ const owner=(p.getProperty('ADMIN_EMAIL')||'').trim().toLowerCase();
+ const active=Session.getActiveUser().getEmail().trim().toLowerCase();
+ const effective=Session.getEffectiveUser().getEmail().trim().toLowerCase();
+ if(!owner||active!==owner||effective!==owner)throw Error('Run as the configured ADMIN_EMAIL account');
+ const lock=LockService.getScriptLock();lock.waitLock(10000);
+ try{if(p.getProperty('DB_ID')){migrateWorkspace_();console.log('Existing workspace schema verified.');}else{setupWorkspace_();console.log('Workspace initialized successfully.');}}finally{lock.releaseLock();}
+}
