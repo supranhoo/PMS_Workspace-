@@ -37,11 +37,21 @@ async function open(browser,role,width=1366){
  return {page,errors};
 }
 async function visit(page,label){
- const nav=page.locator('#nav');if(!(await nav.isVisible()))await page.locator('#navToggle').click();
- const button=nav.getByRole('button',{name:label,exact:true,includeHidden:true});
- const group=button.locator('xpath=ancestor::details[1]');
- if(!(await group.getAttribute('open'))&&!(await group.evaluate(n=>n.open)))await group.locator('summary').click();
- await button.click();await page.locator('#crumbPage').filter({hasText:label}).waitFor({state:'attached'});
+ const nav=page.locator('#nav');
+ async function main(name){if(!(await nav.isVisible()))await page.locator('#navToggle').click();await nav.getByRole('button',{name,exact:true}).click();}
+ const primary={'Team Board':'Tasks','Overview':'Overview','My Workspace':'My Workspace','Projects':'Projects','PMS Operations':'PMS Operations','Reports':'Reports','Administration':'Administration'};
+ if(primary[label]){await main(primary[label]);return;}
+ if(['Calendar','Daily commitments'].includes(label)){await main('My Workspace');await page.locator('#workspaceContext').getByRole('button',{name:label,exact:true}).click();return;}
+ if(['PMS Review','Organizational KPI','Compliance','New Joiners','KRA Mapping'].includes(label)){await main('PMS Operations');await page.locator('#overviewContent').getByRole('button',{name:label,exact:true}).click();return;}
+ if(['Team workload','Management reports'].includes(label)){await main('Reports');await page.locator('#overviewContent').getByRole('button',{name:label,exact:true}).click();return;}
+ if(['User Management','Workspace settings','Private data import','Notifications','Audit logs'].includes(label)){await main('Administration');await page.locator('#overviewContent').getByRole('button',{name:label,exact:true}).click();return;}
+ await main('Projects');
+ const hub=page.locator('#overviewContent');
+ if(label==='Project timeline'){await hub.getByRole('button',{name:'All project timeline',exact:true}).click();return;}
+ if(label==='Custom workflows'){await hub.getByRole('button',{name:label,exact:true}).click();return;}
+ const stream=label==='LMS Roadmap'?'LMS Development':label==='Policies'?'Policy Management':label;
+ if(['LMS Roadmap','Policies'].includes(label)){await hub.locator('.project-card').filter({has:hub.getByRole('button',{name:stream,exact:true})}).getByRole('button',{name:'Workflow details',exact:true}).click();}
+ else await hub.getByRole('button',{name:stream,exact:true}).click();
 }
 async function capture(page,name){mkdirSync('test-results/ui',{recursive:true});await page.screenshot({path:'test-results/ui/'+name+'.png',animations:'disabled'});}
 test('admin desktop: dashboard, tasks, filters, drawer, user management and operations',async()=>{
@@ -208,5 +218,26 @@ test('admin onboarding review renders private task mapping export',async()=>{
  assert.match(download.suggestedFilename(),/^pms-task-ownership-review-/);
  const csv=readFileSync(await download.path(),'utf8');assert.match(csv,/proposed_google_login/);assert.match(csv,/synthetic-a/);
  assert.deepEqual(errors,[]);await page.close();
+ }finally{await browser.close();}
+});
+
+test('seven primary destinations, project grouping and contextual views keep a single project scope',async()=>{
+ const browser=await chromium.launch({headless:true});try{const {page,errors}=await open(browser,'Admin');
+ assert.equal(await page.locator('#nav [data-page]:visible').count(),7);
+ await visit(page,'Projects');await page.getByRole('button',{name:'LMS Development',exact:true}).click();
+ assert.equal(await page.locator('#taskHeading').innerText(),'LMS Development');
+ assert.equal(await page.locator('#board .task-row').count(),1);
+ assert.equal(await page.locator('#board .board-group-heading').count(),1);
+ assert.equal(await page.locator('#stream').isDisabled(),true);
+ await page.locator('#clearFilters').click();assert.equal(await page.locator('#board .task-row').count(),1);
+ await page.locator('#groupBy').selectOption('none');assert.equal(await page.locator('#board .board-group-heading').count(),0);
+ await page.locator('#layout').click();assert.equal(await page.locator('#board .task').count(),1);
+ await page.locator('#workspaceContext').getByRole('button',{name:'Timeline',exact:true}).click();await page.locator('.timeline-grid').waitFor();
+ assert.equal(await page.locator('.timeline-grid').getByRole('button',{name:'Synthetic assigned item',exact:true}).count(),0);
+ await page.locator('#opsContext').getByRole('button',{name:'Calendar',exact:true}).click();await page.locator('.calendar-grid').waitFor();
+ await page.locator('#opsMonth').fill('2027-01');await page.locator('.calendar-grid').getByRole('button',{name:'Synthetic roadmap item',exact:true}).waitFor();
+ await page.locator('#opsContext').getByRole('button',{name:'Task board',exact:true}).click();await page.locator('#add').click();
+ assert.equal(await page.locator('#form [name="stream"]').inputValue(),'LMS Development');await page.locator('#close').click();
+ await capture(page,'project-board-1440');assert.deepEqual(errors,[]);await page.close();
  }finally{await browser.close();}
 });
