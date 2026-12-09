@@ -456,3 +456,17 @@ test('manual board ordering is persistent within project groups and keyboard acc
  assert.deepEqual(errors,[]);await capture(page,'manual-board-order');await page.close();
  }finally{await browser.close();}
 });
+
+test('team lead scope shrink clears previously visible task details and returns to safe board',async()=>{
+ const browser=await chromium.launch({headless:true});try{const {page,errors}=await open(browser,'Team Lead',1440);
+ await page.getByRole('button',{name:'Synthetic assigned item',exact:true}).click();
+ await page.locator('#editor').waitFor({state:'visible'});
+ await page.evaluate(()=>{window.__testResponses.listTasks.tasks=[];load()});
+ await page.locator('#editor').waitFor({state:'hidden'});
+ await page.getByText('No matching tasks. Change filters or create a task.',{exact:true}).waitFor();
+ assert.equal(await page.locator('#board .task-row').count(),0);
+ assert.equal(await page.locator('#form [name="title"]').inputValue(),'');
+ assert.equal(await page.locator('#taskHeading').innerText(),'All tasks');assert.deepEqual(errors,[]);
+ await page.close();
+ }finally{await browser.close();}
+});
