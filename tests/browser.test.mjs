@@ -389,3 +389,16 @@ test('board-first workspace opens on all tasks grouped by project, one-click pro
  assert.deepEqual(errors,[]);await page.close();
  }finally{await browser.close();}
 });
+
+test('main board supports direct view tabs, quick task creation per project and return to table',async()=>{
+ const browser=await chromium.launch({headless:true});try{const {page,errors}=await open(browser,'Admin',1440);
+ assert.equal(await page.locator('#workspaceContext').getByRole('button',{name:'Main table',exact:true}).getAttribute('aria-pressed'),'true');
+ await page.locator('#workspaceContext').getByRole('button',{name:'Kanban',exact:true}).click();assert.equal(await page.locator('#board .task').count(),2);
+ await page.locator('#workspaceContext').getByRole('button',{name:'Main table',exact:true}).click();assert.equal(await page.locator('#board .task-row').count(),2);
+ await page.getByRole('button',{name:'Add task to LMS Development',exact:true}).click();assert.equal(await page.locator('#form [name="stream"]').inputValue(),'LMS Development');await page.locator('#close').click();
+ await page.locator('#workspaceContext').getByRole('button',{name:'Calendar',exact:true}).click();await page.locator('.calendar-grid').waitFor();
+ await page.locator('#opsContext').getByRole('button',{name:'Timeline',exact:true}).click();await page.locator('.timeline-grid').waitFor();
+ await page.locator('#opsContext').getByRole('button',{name:'Main table',exact:true}).click();assert.equal(await page.locator('#taskHeading').innerText(),'All tasks');assert.equal(await page.locator('#board .task-row').count(),2);
+ await capture(page,'board-first-main-1440');assert.deepEqual(errors,[]);await page.close();
+ }finally{await browser.close();}
+});
