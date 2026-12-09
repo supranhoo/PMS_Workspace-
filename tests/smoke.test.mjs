@@ -47,3 +47,28 @@ test('initialize, migrate and persist synthetic task lifecycle',()=>{
 });
 test('initialize refuses mismatched active identity',()=>{const f=fixture();f.as('other@example.test');assert.throws(()=>f.run('initializeWorkspace()'),/configured ADMIN_EMAIL/);assert.equal(Object.keys(f.tables).length,0);});
 test('structured workflow creates expected milestone records',()=>{const f=fixture();f.run('initializeWorkspace()');f.run("createWorkflow({stream:'New Joiner KRA',title:'Synthetic employee',owner:'admin@example.test',startDate:'2026-12-09',due:'2026-12-15'})");assert.equal(f.tables.Subtasks.length,9);assert.equal(f.tables.Tasks.length,2);assert.equal(f.tables.Workflow_Meta.length,2);});
+
+test('bulk assignment preserves task data and rejects stale revisions',()=>{
+ const f=fixture();f.run('initializeWorkspace()');f.run("saveTeamUser('member@example.test','Member')");
+ f.run("saveTask({title:'Synthetic unassigned',stream:'General Tasks',owner:'',priority:'Medium',status:'Backlog',due:'',nextAction:''})");
+ const id=f.tables.Tasks[1][0];
+ f.run("bulkAssignTasks([{id:'"+id+"',version:'1'}],'member@example.test')");
+ assert.equal(f.tables.Tasks[1][3],'member@example.test');assert.equal(f.tables.Tasks[1][11],'2');
+ assert.throws(()=>f.run("bulkAssignTasks([{id:'"+id+"',version:'1'}],'')"),/changed/);
+ assert.equal(f.tables.Tasks[1][3],'member@example.test');
+ f.as('member@example.test');assert.throws(()=>f.run("bulkAssignTasks([{id:'"+id+"',version:'2'}],'')"),/Admin only/);
+});
+test('profiles reject duplicate employee codes and hierarchy cycles',()=>{
+ const f=fixture();f.run('initializeWorkspace()');f.run("saveTeamUser('member@example.test','Member')");
+ f.run("saveUserProfile({email:'admin@example.test',name:'Synthetic Owner',employeeCode:'E1',workstreams:['General Tasks']})");
+ assert.throws(()=>f.run("saveUserProfile({email:'member@example.test',name:'Synthetic Member',employeeCode:'E1'})"),/already exists/);
+ f.run("saveUserProfile({email:'member@example.test',name:'Synthetic Member',employeeCode:'E2',manager:'admin@example.test'})");
+ assert.throws(()=>f.run("saveUserProfile({email:'admin@example.test',name:'Synthetic Owner',employeeCode:'E1',manager:'member@example.test'})"),/cycle/);
+ assert.equal(f.tables.User_Profiles.length,3);
+ f.as('member@example.test');assert.throws(()=>f.run('adminProfiles()'),/Admin only/);assert.throws(()=>f.run('adminAuditLog()'),/Admin only/);
+});
+test('nonowner admin cannot promote or change another administrator',()=>{
+ const f=fixture();f.run('initializeWorkspace()');f.run("saveTeamUser('other@example.test','Admin')");f.as('other@example.test');
+ assert.throws(()=>f.run("saveTeamUser('new@example.test','Admin')"),/Only project owner/);
+ assert.throws(()=>f.run("saveTeamUser('admin@example.test','Member')"),/Only project owner/);
+});
