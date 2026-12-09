@@ -1,41 +1,67 @@
 # PMS Workspace
-Internal task management web app using Google Apps Script and Google Sheets.
 
-## Setup
-Create a standalone Apps Script project, enable the Apps Script API, install `@google/clasp`, and connect the project with a local `.clasp.json` (never commit credentials or project configuration). Copy or push the files under `src/` with clasp. Set script property `ADMIN_EMAIL` to the administrator's Google account. Run `setupWorkspace_` from the editor as the owner. Deploy as a web app executing as the owner, restricted to your Google Workspace organization. Verify active-user email is available for every authorized account; the app denies access if identity is unavailable. Add authorized users to the Users sheet. Do not share the underlying spreadsheet with ordinary users.
+Internal PMS team task, workflow and operations management application built on Google Apps Script V8 and private Google Sheets.
 
-## Scope
-Initial MVP: task board, owner assignment, priorities, status, deadlines, blockers and activity log. Later: recurring checks, PMS snapshots, policy milestones, onboarding, LMS roadmap and integrations.
+**Release:** v2.0 staging (2026-12-09). Baseline 0c5e7d6 passed 21 backend/integration tests, two synthetic Chromium scenarios, and [staging publication](https://github.com/supranhoo/PMS_Workspace-/actions/runs/48260716019). This is not production approval. Live multi-user authentication and end-to-end acceptance are pending.
 
-Never commit employee records, production exports, tokens or secrets. Use a private runtime spreadsheet. Deployment and user acceptance tests are required before production use.
+## Documentation
+| Document | Purpose |
+|---|---|
+| [SSOT](SSOT.md) | Current functional specification, role rules, data dictionary, formulas, release status and boundaries |
+| [ADR](ADR.md) | Architecture decisions, alternatives, consequences and proposed changes |
+| [Deployment and recovery](docs/DEPLOYMENT.md) | Environment setup, release procedure, acceptance, backup and rollback |
+| [Staging PR #1](https://github.com/supranhoo/PMS_Workspace-/pull/1) | Development and review history |
+| [CI and deployment](https://github.com/supranhoo/PMS_Workspace-/actions) | Automated test and publication evidence |
 
-## Team workflows (0.2 draft)
-New installations automatically create Subtasks, Comments and Daily_Review sheets. Existing installations: run migrateWorkspace_ from the editor as the configured owner before deploying the new version. The review screen shows open due/overdue, waiting and blocked tasks; admins record dated decisions. Members may edit owned tasks; all allowlisted users can read the team board; viewers cannot write. Use only data appropriate for the entire authorized team.
+## Features
+- Management Overview, My Workspace, Team Board with sortable list, filters, pagination, Kanban and task drawer.
+- Assignment, milestones, discussion, private document links, audit history, bulk status/deadline/owner updates.
+- Daily review, commitments, calendar and project timeline.
+- Monthly PMS snapshots, stage comparison, reconciliation; Organizational KPI propagation and daily compliance.
+- New Joiner KRA, KRA Mapping, LMS Roadmap, Policy Management, PMS Application and Recruitment CRM views; configurable workstreams and templates.
+- Team workload, admin delivery and ageing reports, commitment adherence and CSV reports.
+- Admin user directory, profile and reporting hierarchy, role reference, last app visit, audit logs, private CSV import and optional reminders.
 
-## Acceptance checklist (not yet executed)
-- Owner setup and repeat migration preserve existing tasks.
-- Deny unknown accounts and accounts with unavailable identity.
-- Verify viewer cannot write and member cannot change another owner's task.
-- Create task, add subtask, attempt completion while subtask is open, finish subtask and close parent.
-- Post comments and record review decision; verify persistence after refresh.
-- Check original due date, concurrent editing conflict, filters and mobile layout.
-- Verify blocked and due-today tasks appear in daily review in Asia/Kolkata timezone.
-- Verify HTML-like user text renders as text and spreadsheet formulas are rejected.
+## Architecture
+Browser HTML/CSS/JavaScript -> google.script.run -> Apps Script -> private Google Sheets. GitHub contains code, documentation and synthetic tests, not the runtime database. Google account identity plus a server-enforced allowlist controls access. Active roles are Admin, Member and Viewer; the project owner is a protected Admin. All active roles can read shared team records. Reporting lines/workstreams are informational; Team Lead scoped permissions are not implemented.
 
-No production deployment or runtime validation has been performed.
+## Repository layout
+- src/Code.gs — server authorization, task and operations services, Sheets schema and migrations.
+- src/Index.html — frontend and RPC calls.
+- src/appsscript.json — Apps Script V8 manifest and Asia/Kolkata timezone.
+- tests/smoke.test.mjs — backend and mocked integration tests.
+- tests/browser.test.mjs — Chromium frontend acceptance scenarios with synthetic RPC responses.
+- .github/workflows/ — CI and existing staging deployment automation.
+- SSOT.md, ADR.md, docs/DEPLOYMENT.md — maintained project documentation.
 
-## Operational dashboards (0.3 draft)
-Run migrateWorkspace_ as owner before deploying. Adds PMS_Snapshot, Org_KPI and Compliance_Log. Admins enter monthly review snapshots and KPI owner counts manually; no external PMS integration is configured. Snapshot comparison uses the latest two recorded dates, not necessarily consecutive days. Compliance checks are generated on access for the current India date; weekly mapping check appears on Mondays. Authorized members can record evidence or blockers; viewers are read-only. No production data is seeded.
+## Setup and deployment
+1. Use a company-approved Google account and private storage; confirm HR data governance requirements. Keep the repository private for corporate use.
+2. Create or use the existing standalone Apps Script project; enable Apps Script API. Configure CLASP locally with rootDir src, or use existing CI secrets CLASPRC_JSON and CLASP_JSON. Never commit credentials, .clasp.json or production data.
+3. Configure ADMIN_EMAIL in Script Properties. Run initializeWorkspace from the editor as the configured owner. For an existing installation it verifies/migrates the schema; never remove DB_ID or reinitialize the live database.
+4. Deploy as web app executing as owner, owner-only during staging. Open the /macros/s/.../exec link, not the library documentation page.
+5. Add approved Google identities through Administration. Confirm each intended user can authenticate; stop if active email is unavailable. Never grant direct spreadsheet access to ordinary users.
+6. Push reviewed staging changes to feature/team-workflows. CI runs backend and Chromium tests before CLASP synchronizes and publishes to the existing web app deployment.
+7. Complete [release acceptance](docs/DEPLOYMENT.md), separate backup/restore drill and owner signoff before production access.
 
-Additional acceptance tests (pending): verify snapshot totals and discrepancies, date filtering, integer validation, propagation cannot exceed mapping, daily rollover, Monday check, evidence required, and role restrictions. Validate identity availability in actual deployment before entering internal data.
+## Local tests
+Requires Node.js 22 and a supported Chromium environment (CI uses Ubuntu 24.04).
 
-## Structured workflows (0.4 draft)
-Run migrateWorkspace_ as the configured owner before deployment to add Workflow_Meta. Admins can create New Joiner KRA, KRA Mapping, Policy Management and LMS Development workflows; each creates a central task and standard subtasks. Milestone progress is derived from subtasks, and parent closure requires all subtasks to be done. User administration allows adding and updating Admin, Member and Viewer accounts. Desktop navigation uses a fixed sidebar, with horizontal navigation on smaller screens. All authorized users can read team records, so restrict access to appropriate staff. No automatic PMS integration, user removal, or production data import is provided yet.
+    node --test tests/smoke.test.mjs
+    npm install --no-save --package-lock=false playwright@1.51.1
+    npx playwright install chromium
+    node --test tests/browser.test.mjs
 
-Additional acceptance tests (pending): create each workflow type; verify generated milestones, permissions, shared task visibility, progress and closure validation; verify admin-only account updates and protection against downgrading the owner; test responsive navigation and concurrent updates. Runtime and deployment remain unverified.
+On Linux CI, install Chromium OS dependencies with npx playwright install --with-deps chromium. Tests use simulated Apps Script services and synthetic records. They do not authenticate to Google, write live Sheets data or prove live multi-user access.
 
-## Management reporting (0.8 draft)
-Run owner migration before deployment. Management reports show current ownership and current status, selected original-deadline cohort, audited on-time closures, dated commitments and current open-task ageing. Unknown closure and age are shown separately. This is not an immutable historical appraisal report: reassignment, reopening and cancellation can affect results. CSV export contains internal data and must be handled privately. Escalations default to three calendar days overdue, require an authorized admin recipient, and only run when the owner explicitly enables reminders and installs the trigger. No email is sent when settings are saved. Configure REMINDERS_ENABLED=true only after approval; run configureReminderTrigger_ as owner. Set false to stop delivery. Test reminder quotas, duplicate suppression, role changes and date ranges in staging.
+## Data and security
+16 base tables, with User_Profiles and User_Visits created lazily. Keep DB_ID and backups private. Imported gaps remain visible; source owners do not imply login access. Task changes use version validation, locks and audit records; bulk operations are not transactional. Reminders require owner opt-in and installed trigger; no email is sent merely by saving settings. Document links retain Drive ACLs. Reports reflect current ownership/status and available audit evidence, not immutable appraisal history.
 
-## Release candidate (1.0 RC1)
-Run migrateWorkspace_ as owner to create the new configuration and attachment tables. Administrators can add workstreams and save milestone templates; changes affect new workflows only. Existing tasks retain their milestones. Task owners and admins can attach Google Drive/Docs HTTPS links; access to documents is governed by existing Drive permissions. Do not use publicly shared links for confidential records. User deactivation preserves history and requires resolution of open tasks and commitments. Timeline uses planned start dates or recorded creation dates, not dependency scheduling. Validate all modules in a restricted staging deployment before importing real HR data. Native XLSX/PDF export, binary uploads and external PMS integration are outside this release candidate. Previous 0.9 smoke checks passed; latest checks and live acceptance remain required.
+## Release gates and open items
+- Verify authenticated Admin/Member/Viewer and rejected inactive/unknown accounts across intended Google identities.
+- Complete live task, workflow, reporting, operations and admin acceptance; mobile, accessibility and performance review.
+- Backup copy and key-table verification completed; isolated restore drill pending.
+- Confirm corporate storage approval, private repository/secret governance and owner production signoff.
+- Team Lead scope, row-level read controls, external PMS integration, binary upload and native XLSX/PDF exports are not implemented.
+
+## Maintenance
+Update SSOT for every functional/schema/permission change, ADR for significant architecture decisions, README for onboarding and DEPLOYMENT for release or recovery changes. Do not publish HR records, personal identities, private database identifiers, backup URLs or credentials in repository documents.
