@@ -13,7 +13,7 @@ async function open(browser,role,width=1366){
  const ops={user,date:'2026-12-09',availableMonths:['2026-11'],stages:['KRA Set','Approved'],snapshots:[{date:'0000-00-02',counts:[10,2],total:13}],org:[{owner:'Synthetic owner',mapped:10,propagated:8}],checks:[{name:'Synthetic check',status:'Pending',evidence:'',actor:''}]};
  const api={listTasks:payload,operations:ops,workflowBoard:{user,users:payload.users,templates:{'LMS Development':['Review']},items:tasks.map(t=>({...t,milestones:[],reference:'',department:''}))},userDirectory:{actor:user.email,owner:user.email,users:[{...user,open:1,completed:0,lastVisit:''}],pendingOwners:[]},adminProfiles:{profiles:[],streams},rolePolicy:{roles:['Owner','Admin','Member','Viewer'],permissions:[['View workspace',true,true,true,true]]},adminAuditLog:[],taskDetails:{subtasks:[],comments:[]},taskAttachments:[]};
  const mock='<script>window.__testResponses='+JSON.stringify(api)+';('+function(){
-  function rpc(ok,fail){return new Proxy({}, {get(target,name){if(name==='withSuccessHandler')return handler=>rpc(handler,fail);if(name==='withFailureHandler')return handler=>rpc(ok,handler);return (...args)=>setTimeout(()=>{if(Object.hasOwn(window.__testResponses,name)){const response=structuredClone(window.__testResponses[name]);if(name==='operations'&&args[0]!=='2026-11')response.snapshots=[];ok(response);}else{fail({message:'Unexpected test RPC '+name});}},0);}});}
+  function rpc(ok,fail){return new Proxy({}, {get(target,name){if(name==='withSuccessHandler')return handler=>rpc(handler,fail);if(name==='withFailureHandler')return handler=>rpc(ok,handler);return (...args)=>setTimeout(()=>{if(Object.hasOwn(window.__testResponses,name)){const response=structuredClone(window.__testResponses[name]);if(name==='operations'&&args[0]!=='2026-11')response.snapshots=[];ok(response);}else{fail({message:'Unexpected test RPC '+name});}},window.__testDelay||0);}});}
   window.google={script:{run:rpc(()=>{},()=>{})}};
  }.toString()+')();</script>';
  await page.setContent(html.replace('<script>',mock+'<script>'));
@@ -101,6 +101,22 @@ test('mobile task cards and compact filters remain usable',async()=>{
  await page.locator('#filterDisclosure summary').click();
  await page.locator('.task-row .linkbtn').first().click();await page.locator('#editor').waitFor({state:'visible'});
  await page.locator('#close').click();await capture(page,'mobile-filtered-cards');
+ assert.deepEqual(errors,[]);await page.close();
+ }finally{await browser.close();}
+});
+
+test('refresh preserves current operational content until the new response arrives',async()=>{
+ const browser=await chromium.launch({headless:true});try{const {page,errors}=await open(browser,'Admin',1440);
+ await visit(page,'PMS Review');await page.getByText('Stage-wise review progress',{exact:true}).waitFor();
+ await page.evaluate(()=>window.__testDelay=500);
+ const before=await page.locator('#opsBody').innerText();
+ await page.locator('#opsRefresh').click();
+ assert.equal(await page.locator('#opsBody').getAttribute('aria-busy'),'true');
+ assert.equal(await page.locator('#opsBody').innerText(),before);
+ await page.locator('#opsRefresh').waitFor({state:'visible'});
+ await page.waitForFunction(()=>document.querySelector('#opsBody').getAttribute('aria-busy')==='false');
+ assert.equal(await page.locator('#opsBody').innerText(),before);
+ await capture(page,'pms-review-1440');
  assert.deepEqual(errors,[]);await page.close();
  }finally{await browser.close();}
 });
