@@ -402,3 +402,23 @@ test('main board supports direct view tabs, quick task creation per project and 
  await capture(page,'board-first-main-1440');assert.deepEqual(errors,[]);await page.close();
  }finally{await browser.close();}
 });
+
+test('full-size board keeps every task accessible, avoids duplicate project labels and scopes group actions',async()=>{
+ const browser=await chromium.launch({headless:true});try{const {page,errors}=await open(browser,'Admin',1440);
+ await page.evaluate(()=>{const d=window.__testResponses.listTasks;const initial=d.tasks.slice();for(let i=0;i<132;i++)d.tasks.push({...initial[i%2],id:'synthetic-volume-'+i,title:'Synthetic volume task '+i,stream:d.streams[i%d.streams.length],status:i%4===0?'Completed':'Backlog'});});
+ await page.locator('#refresh').click();await page.waitForFunction(()=>document.querySelectorAll('#board .task-row').length===134);
+ assert.equal(await page.locator('#board .board-group-heading').count(),streams.length);
+ assert.equal(await page.locator('#board th').getByRole('button',{name:'Workstream',exact:true}).count(),0);
+ assert.equal(await page.locator('#board .task-stream-cell').count(),0);
+ assert.equal(await page.locator('#board .pager').count(),0);
+ const group=page.getByRole('button',{name:'Toggle group LMS Development',exact:true});await group.click();
+ assert.equal(await page.getByRole('button',{name:'Synthetic roadmap item',exact:true}).isVisible(),false);
+ await group.click();await page.getByRole('button',{name:'Expand subtasks for Synthetic roadmap item',exact:true}).click();
+ await page.locator('.project-subtask-row').getByText('No subtasks yet.',{exact:true}).waitFor();
+ assert.equal(await page.locator('.project-subtask-row td').evaluate(n=>n.colSpan),await page.locator('#board thead th').count());
+ await page.locator('#groupBy').selectOption('owner');assert.equal(await page.locator('#board .task-stream-cell').count(),134);
+ assert.equal(await page.evaluate(()=>{const m=document.querySelector('#taskPage');return m.scrollWidth<=m.clientWidth+2}),true);
+ await page.locator('#groupBy').selectOption('stream');await capture(page,'board-first-134-tasks');
+ assert.deepEqual(errors,[]);await page.close();
+ }finally{await browser.close();}
+});
