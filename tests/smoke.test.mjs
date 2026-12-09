@@ -301,3 +301,20 @@ test('project template creation creates isolated backlog records with valid phas
  const blank=f.run("createProjectFromTemplate('Synthetic blank','blank',false)");assert.equal(blank.phases,0);
  f.as('member@example.test');assert.throws(()=>f.run("createProjectFromTemplate('Unauthorized','general',true)"),/Admin only/);assert.throws(()=>f.run('projectTemplateCatalog()'),/Admin only/);
 });
+
+test('project advisory rules match current conditions, preserve scope and never mutate tasks on preview',()=>{
+ const f=fixture();f.run('initializeWorkspace()');f.run("saveTeamUser('lead@example.test','Team Lead')");f.run("saveTeamUser('member@example.test','Member')");
+ const tasks=[['Due soon','2026-12-11','To Do','lead@example.test',''],['Overdue','2026-12-08','Blocked','lead@example.test','Pending approval'],['Done predecessor','2026-12-09','Completed','member@example.test',''],['Ready successor','2026-12-12','To Do','lead@example.test',''],['Undated','', 'Backlog','lead@example.test','']];
+ for(const [title,due,status,owner,blocker] of tasks)f.run('saveTask('+JSON.stringify({title,stream:'General Tasks',owner,due,priority:'Medium',status,blocker,nextAction:'Review'})+')');
+ const [a,b,p,s]=f.tables.Tasks.slice(1).map(r=>r[0]);f.run('changeSubtask('+[a,'','Review evidence',false].map(JSON.stringify).join(',')+')');const sub=f.tables.Subtasks[1][0];f.run('changeSubtask('+[a,sub,'',true].map(JSON.stringify).join(',')+')');f.run('setTaskDependencies('+[s,'1',[p]].map(JSON.stringify).join(',')+')');
+ assert.equal(f.run("projectRules('General Tasks').version"),'0');
+ const config={dueSoon:true,dueDays:3,overdue:true,blocked:true,subtasksReady:true,prerequisitesReady:true,closureReady:true};
+ const saved=f.run('saveProjectRules('+['General Tasks','0',config].map(JSON.stringify).join(',')+')');assert.equal(saved.version,'1');
+ assert.throws(()=>f.run('saveProjectRules('+['General Tasks','0',config].map(JSON.stringify).join(',')+')'),/Rules changed/);
+ assert.throws(()=>f.run('saveProjectRules('+['General Tasks','1',{...config,dueDays:31}].map(JSON.stringify).join(',')+')'),/1–30/);
+ const before=JSON.stringify(f.tables),result=f.run("previewProjectRules('General Tasks',null)"),counts=Object.fromEntries(result.rules.map(r=>[r.id,r.count]));
+ assert.equal(counts.dueSoon,2);assert.equal(counts.overdue,1);assert.equal(counts.blocked,1);assert.equal(counts.subtasksReady,1);assert.equal(counts.prerequisitesReady,1);assert.equal(counts.closureReady,0);assert.equal(result.mode,'advisory');assert.equal(JSON.stringify(f.tables),before);
+ assert.equal(f.run("previewProjectRules('LMS Development',null).rules.length"),0);
+ f.as('lead@example.test');const scoped=f.run("previewProjectRules('General Tasks',null)");assert.equal(scoped.rules.find(r=>r.id==='prerequisitesReady').count,0);assert.equal(scoped.rules.find(r=>r.id==='closureReady').restricted,true);assert.throws(()=>f.run('saveProjectRules('+['General Tasks','1',config].map(JSON.stringify).join(',')+')'),/Admin only/);assert.throws(()=>f.run('previewProjectRules('+['General Tasks',config].map(JSON.stringify).join(',')+')'),/Admin only/);
+ f.as('admin@example.test');f.run("createProjectFromTemplate('Closure test','blank',false)");f.run("saveTask({title:'Done',stream:'Closure test',owner:'',priority:'Low',status:'Completed',due:'',nextAction:''})");f.run('saveProjectRules('+['Closure test','0',config].map(JSON.stringify).join(',')+')');assert.equal(f.run("previewProjectRules('Closure test',null).rules.find(r=>r.id==='closureReady').count"),1);
+});
