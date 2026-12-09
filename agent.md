@@ -30,7 +30,7 @@ Read in this order:
 
 The baseline is the latest verified application commit, not necessarily current HEAD after documentation edits. Recheck before working. Automated browser tests run the actual HTML with synthetic RPC responses; they do not authenticate to Google or validate live writes. A successful CLASP publish does not prove live application acceptance.
 
-**Active implementation task:** none claimed at this checkpoint. Resume with P0-001 authorization design and P0-002 regression audit below; do not create a Team Lead role until the scope contract is approved and tested. Independently actionable safety/test improvements can proceed without expanding user access. The next implementation should not duplicate already completed modules.
+**Active implementation task:** P0-002 authorization regression audit (2026-12-09; ChatGPT; starting SHA 527b69cb). Resume with P0-001 authorization design and P0-002 regression audit below; do not create a Team Lead role until the scope contract is approved and tested. Independently actionable safety/test improvements can proceed without expanding user access. The next implementation should not duplicate already completed modules.
 
 ## 3. Where to work
 | Path | Responsibility |
@@ -76,7 +76,7 @@ Priority: P0 = production/safety gate; P1 = approved redesign completion or qual
 | ID | Priority | Work item | Status | Dependency / next action |
 |---|---|---|---|---|
 | P0-001 | P0 | Team Lead scoped permission contract | AWAITING_APPROVAL | ADR-013 is proposed. Map all RPCs, draft explicit direct-report/workstream policy and obtain owner approval before adding role or changing visibility. |
-| P0-002 | P0 | Authorization regression audit | OPEN | Enumerate public RPCs, identify object/record-level write and read paths, test unknown/inactive/member/viewer denial, owner protections and races. Fix verified defects without broadening access. |
+| P0-002 | P0 | Authorization regression audit | IN_PROGRESS | Enumerate public RPCs, identify object/record-level write and read paths, test unknown/inactive/member/viewer denial, owner protections and races. Fix verified defects without broadening access. |
 | P0-003 | P0 | Team Lead implementation | BLOCKED | Depends on P0-001 approved contract and P0-002 baseline. Implement central backend policy and all dependent endpoints, then UI. |
 | P0-004 | P0 | Authenticated multi-user access validation | BLOCKED | Owner-controlled test Google accounts and approved staging access required. Confirm active identity, including cross-domain where intended. |
 | P0-005 | P0 | Live functional acceptance | BLOCKED | Authenticated access and safe test data; follow deployment runbook, record evidence without HR data. |
