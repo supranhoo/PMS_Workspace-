@@ -165,3 +165,5 @@ test('Team Lead sees and edits only self and active direct reports',()=>{
  f.as('lead@example.test');assert.deepEqual(Array.from(f.run('listTasks().tasks.map(t=>t.id)')),[own]);
  assert.throws(()=>f.run('taskDetails('+JSON.stringify(direct)+')'),/Task not found/);
 });
+
+test('staging manifest retains owner-only web app entry point',()=>{const manifest=JSON.parse(readFileSync(new URL('../src/appsscript.json',import.meta.url),'utf8'));assert.deepEqual(manifest.webapp,{access:'MYSELF',executeAs:'USER_DEPLOYING'});});
