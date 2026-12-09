@@ -95,3 +95,13 @@ test('authenticated visit storage and role policy are protected',()=>{
  assert.throws(()=>f.run('rolePolicy()'),/Admin only/);
  assert.throws(()=>f.run('bulkUpdateTasks([], {})'),/Admin only/);
 });
+
+test('PMS snapshots advertise recorded months without changing selected-period results',()=>{
+ const f=fixture();f.run('initializeWorkspace()');
+ f.run("saveSnapshot('2026-10','2026-11-01',[1,2,3,4,5,6,7,8],36)");
+ f.run("saveSnapshot('2026-11','2026-12-01',[2,3,4,5,6,7,8,9],44)");
+ const d=f.run("operations('2026-12')");
+ assert.equal(JSON.stringify(d.availableMonths),'["2026-11","2026-10"]');
+ assert.equal(d.snapshots.length,0);
+ assert.equal(f.run("operations('2026-11').snapshots[0].total"),44);
+});
