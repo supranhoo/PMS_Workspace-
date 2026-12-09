@@ -28,7 +28,7 @@ async function open(browser,role,width=1366){
  });
  api.workflowBoard.templates=api.workspaceConfig.templates;
  const mock='<script>window.__testResponses='+JSON.stringify(api)+';('+function(){
-  function rpc(ok,fail){return new Proxy({}, {get(target,name){if(name==='withSuccessHandler')return handler=>rpc(handler,fail);if(name==='withFailureHandler')return handler=>rpc(ok,handler);return (...args)=>{(window.__testCalls??=[]).push(name);return setTimeout(()=>{if(Object.hasOwn(window.__testResponses,name)){const response=structuredClone(window.__testResponses[name]);if(name==='operations'&&args[0]!=='2026-11')response.snapshots=[];ok(response);}else{fail({message:'Unexpected test RPC '+name});}},window.__testDelay||0);};}});}
+  function rpc(ok,fail){return new Proxy({}, {get(target,name){if(name==='withSuccessHandler')return handler=>rpc(handler,fail);if(name==='withFailureHandler')return handler=>rpc(ok,handler);return (...args)=>{(window.__testCalls??=[]).push(name);return setTimeout(()=>{if(name==='moveTask'){const task=window.__testResponses.listTasks.tasks.find(t=>t.id===args[0]);if(!task||task.version!==args[1])return fail({message:'Task changed; refresh'});if(args[2]==='Blocked')return fail({message:'Dependency required'});task.status=args[2];task.version=String(Number(task.version)+1);return ok({id:task.id});}if(Object.hasOwn(window.__testResponses,name)){const response=structuredClone(window.__testResponses[name]);if(name==='operations'&&args[0]!=='2026-11')response.snapshots=[];ok(response);}else{fail({message:'Unexpected test RPC '+name});}},window.__testDelay||0);};}});}
   window.google={script:{run:rpc(()=>{},()=>{})}};
  }.toString()+')();</script>';
  await page.setContent(html.replace('<script>',mock+'<script>'));
@@ -248,5 +248,21 @@ test('project subtasks expand within the board and use existing task mutation en
  await page.getByRole('textbox',{name:'New subtask for Synthetic roadmap item',exact:true}).fill('Synthetic milestone');await page.getByRole('button',{name:'Add subtask',exact:true}).click();
  await page.getByRole('checkbox',{name:'Synthetic milestone',exact:true}).waitFor();assert.equal(await page.locator('.project-subtask-row').count(),1);await toggle.click();assert.equal(await page.locator('.project-subtask-row').count(),0);
  assert.deepEqual(errors,[]);await page.close();
+ }finally{await browser.close();}
+});
+
+test('project status quick edit enforces server validation and supports owner and priority groups',async()=>{
+ const browser=await chromium.launch({headless:true});try{
+  const {page,errors}=await open(browser,'Admin');await visit(page,'Projects');await page.getByRole('button',{name:'LMS Development',exact:true}).click();
+  await page.locator('#groupBy').selectOption('owner');assert.match(await page.locator('.board-group-heading').innerText(),/Unassigned/);
+  await page.locator('#groupBy').selectOption('priority');assert.match(await page.locator('.board-group-heading').innerText(),/Medium/);
+  await page.locator('#groupBy').selectOption('status');
+  const status=page.getByRole('combobox',{name:'Change status for Synthetic roadmap item',exact:true});
+  await status.selectOption('In Progress');await page.waitForFunction(()=>document.querySelector('.inline-status')?.value==='In Progress');
+  assert.match(await page.locator('.board-group-heading').innerText(),/In Progress/);
+  await status.selectOption('Blocked');await page.getByText('Dependency required — open task details to update required fields.',{exact:true}).waitFor();
+  assert.equal(await status.inputValue(),'In Progress');assert.deepEqual(errors,[]);await page.close();
+  const viewer=await open(browser,'Viewer');await visit(viewer.page,'Projects');await viewer.page.getByRole('button',{name:'LMS Development',exact:true}).click();
+  assert.equal(await viewer.page.locator('.inline-status').count(),0);assert.deepEqual(viewer.errors,[]);await viewer.page.close();
  }finally{await browser.close();}
 });
