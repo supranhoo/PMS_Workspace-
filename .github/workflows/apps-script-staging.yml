@@ -1,4 +1,4 @@
-name: Sync Apps Script staging
+name: Deploy Apps Script staging
 on:
   push:
     branches: [feature/team-workflows]
@@ -24,7 +24,7 @@ jobs:
         run: node --test tests/smoke.test.mjs
       - name: Install CLASP
         run: npm install --global @google/clasp@3
-      - name: Synchronize source to staging project
+      - name: Synchronize and publish existing staging deployment
         env:
           CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
           CLASP_JSON: ${{ secrets.CLASP_JSON }}
@@ -42,3 +42,5 @@ jobs:
           node -e 'const fs=require("fs"); const c=JSON.parse(fs.readFileSync(".clasp.json","utf8")); if(c.rootDir!=="src" || typeof c.scriptId!=="string" || !c.scriptId) throw Error("Invalid project configuration"); JSON.parse(fs.readFileSync(process.env.HOME+"/.clasprc.json","utf8"));'
           unset CLASPRC_JSON CLASP_JSON
           clasp push --force
+          clasp update-deployment 'AKfycbyu_uOeaD2nZheq6p4ogG_v0mS0MtJt7i3C7A3C-1zkC88mmn64uwGSySs_by-bkZdD5g' --description "Staging ${GITHUB_SHA:0:7}"
+          clasp list-deployments
