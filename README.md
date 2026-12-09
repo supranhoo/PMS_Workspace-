@@ -2,11 +2,13 @@
 
 Internal PMS team task, workflow and operations management application built on Google Apps Script V8 and private Google Sheets.
 
-**Release:** v2.0 staging (2026-12-09). Baseline 0c5e7d6 passed 21 backend/integration tests, two synthetic Chromium scenarios, and [staging publication](https://github.com/supranhoo/PMS_Workspace-/actions/runs/48260716019). This is not production approval. Live multi-user authentication and end-to-end acceptance are pending.
+**Release:** v2.0 staging (2026-12-09). Baseline 1eba276 passed 22 backend/integration tests, two synthetic Chromium scenarios, and [staging publication](https://github.com/supranhoo/PMS_Workspace-/actions/runs/48264522850). This is not production approval. Live multi-user authentication and end-to-end acceptance are pending.
 
 ## Documentation
 | Document | Purpose |
 |---|---|
+| [Agent handover](agent.md) | Living progress register, pending work, acceptance criteria and cross-agent continuation protocol |
+| [AGENTS.md](AGENTS.md) | Coding-agent entry point |
 | [SSOT](SSOT.md) | Current functional specification, role rules, data dictionary, formulas, release status and boundaries |
 | [ADR](ADR.md) | Architecture decisions, alternatives, consequences and proposed changes |
 | [Deployment and recovery](docs/DEPLOYMENT.md) | Environment setup, release procedure, acceptance, backup and rollback |
@@ -64,7 +66,7 @@ On Linux CI, install Chromium OS dependencies with npx playwright install --with
 - Team Lead scope, row-level read controls, external PMS integration, binary upload and native XLSX/PDF exports are not implemented.
 
 ## Current maintenance update
-The post-baseline maintenance changes add recorded-month discovery, independent calendar/review selection and locked administrator rechecks, with expanded regression coverage. See CI for publication status; the verified baseline above remains the last explicitly recorded release evidence until a newer run is checked.
+The verified baseline includes recorded-month discovery, independent calendar/review selection and locked administrator rechecks. Use agent.md for the next task, current blockers and newer verification evidence.
 
 ## Maintenance
-Update SSOT for every functional/schema/permission change, ADR for significant architecture decisions, README for onboarding and DEPLOYMENT for release or recovery changes. Do not publish HR records, personal identities, private database identifiers, backup URLs or credentials in repository documents.
+Record active work and session checkpoints in agent.md, and transfer verified completed functionality to SSOT. Update SSOT for every functional/schema/permission change, ADR for significant architecture decisions, README for onboarding and DEPLOYMENT for release or recovery changes. Do not publish HR records, personal identities, private database identifiers, backup URLs or credentials in repository documents.
