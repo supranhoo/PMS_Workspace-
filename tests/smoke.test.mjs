@@ -254,3 +254,20 @@ test('individually assigned subtask has independent ownership, deadline, priorit
  f.run('moveTask('+[parent,'1','Completed'].map(JSON.stringify).join(',')+')');
  assert.throws(()=>save('3',{status:'Open',evidence:'',owner:'',priority:'Medium'}),/Not permitted/);
 });
+
+test('typed project columns validate inputs and respect ownership and project boundaries',()=>{
+ const f=fixture();f.run('initializeWorkspace()');f.run("saveTeamUser('member@example.test','Member')");f.run("saveTeamUser('viewer@example.test','Viewer')");
+ f.run("saveTask({title:'Synthetic board task',stream:'General Tasks',owner:'member@example.test',priority:'Medium',status:'To Do',due:'2026-12-20',nextAction:'Review'})");
+ const id=f.tables.Tasks[1][0],add=(stream,input)=>f.run('addBoardColumn('+[stream,input].map(JSON.stringify).join(',')+')').id,write=(ver,col,value)=>f.run('setBoardValue('+[id,ver,col,value].map(JSON.stringify).join(',')+')');
+ assert.equal(f.tables.Board_Columns,undefined);
+ const text=add('General Tasks',{name:'Release',type:'Text'}),num=add('General Tasks',{name:'Effort',type:'Number'}),date=add('General Tasks',{name:'Review date',type:'Date'}),choice=add('General Tasks',{name:'Test result',type:'Dropdown',options:['Pass','Fail']}),check=add('General Tasks',{name:'Verified',type:'Checkbox'}),other=add('LMS Development',{name:'Other field',type:'Text'});
+ assert.throws(()=>add('General Tasks',{name:'release',type:'Text'}),/already exists/);
+ assert.throws(()=>add('General Tasks',{name:'Status',type:'Text'}),/reserved/);
+ assert.throws(()=>write('1',other,'No'),/does not belong/);assert.throws(()=>write('1',text,'=1+1'),/formula/);assert.throws(()=>write('1',num,'1e999'),/valid number/);assert.throws(()=>write('1',date,'2026-02-30'),/Invalid date/);assert.throws(()=>write('1',choice,'Unknown'),/valid option/);assert.throws(()=>write('1',check,'Maybe'),/Yes or No/);
+ f.as('member@example.test');assert.throws(()=>add('General Tasks',{name:'Unauthorized',type:'Text'}),/Admin only/);
+ write('1',text,'v2.1');write('2',num,'12.50');write('3',date,'2026-12-19');write('4',choice,'Pass');write('5',check,'Yes');assert.throws(()=>write('1',text,'stale'),/Task changed/);
+ assert.equal(f.run('listTasks(true).tasks[0].customValues['+JSON.stringify(num)+']'),'12.5');
+ f.as('viewer@example.test');assert.throws(()=>write('6',text,'no'),/Not permitted/);assert.equal(f.run('listTasks(true).tasks[0].customValues['+JSON.stringify(text)+']'),'v2.1');
+ f.as('admin@example.test');assert.throws(()=>f.run('saveTask({...listTasks().tasks[0],stream:"LMS Development"})'),/Clear custom column values/);
+ assert.equal(f.tables.Activity.filter(r=>r[3]==='Custom field updated').length,5);
+});
