@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync,mkdirSync} from 'node:fs';
 import {chromium} from 'playwright';
 const html=readFileSync(new URL('../src/Index.html',import.meta.url),'utf8');
 const statuses=['Backlog','To Do','In Progress','Waiting','Blocked','Under Review','Testing','Rework','Completed','Cancelled'];
@@ -21,31 +21,39 @@ async function open(browser,role,width=1366){
  catch(e){throw Error('Dashboard did not initialize: '+e.message+' | JS errors: '+errors.join('; ')+' | visible content: '+(await page.locator('body').innerText()).slice(0,1500));}
  return {page,errors};
 }
+async function visit(page,label){
+ const nav=page.locator('#nav');if(!(await nav.isVisible()))await page.locator('#navToggle').click();
+ const button=nav.getByRole('button',{name:label,exact:true,includeHidden:true});
+ const group=button.locator('xpath=ancestor::details[1]');
+ if(!(await group.getAttribute('open'))&&!(await group.evaluate(n=>n.open)))await group.locator('summary').click();
+ await button.click();await page.locator('#crumbPage').filter({hasText:label}).waitFor({state:'attached'});
+}
+async function capture(page,name){mkdirSync('test-results/ui',{recursive:true});await page.screenshot({path:'test-results/ui/'+name+'.png',animations:'disabled'});}
 test('admin desktop: dashboard, tasks, filters, drawer, user management and operations',async()=>{
  const browser=await chromium.launch({headless:true});try{const {page,errors}=await open(browser,'Admin');
- await page.getByRole('button',{name:'Team Board',exact:true}).click();
+ await visit(page,'Team Board');
  await page.getByRole('button',{name:'Synthetic roadmap item',exact:true}).waitFor();
  await page.locator('#owner').selectOption('__unassigned__');
  assert.equal(await page.getByRole('button',{name:'Synthetic assigned item',exact:true}).count(),0);
  await page.getByRole('button',{name:'Synthetic roadmap item',exact:true}).click();await page.locator('#editor').waitFor({state:'visible'});await page.locator('#close').click();
- await page.getByRole('button',{name:'User Management',exact:true}).click();await page.getByText('Employee profiles',{exact:true}).waitFor();await page.getByText('Roles and permissions',{exact:true}).waitFor();
- await page.getByRole('button',{name:'PMS Review',exact:true}).click();await page.getByText('Stage-wise review progress',{exact:true}).waitFor();
- assert.equal(await page.locator('#opsMonth').inputValue(),'2026-11');await page.getByRole('button',{name:'Calendar',exact:true}).click();assert.notEqual(await page.locator('#opsMonth').inputValue(),'2026-11');await page.getByRole('button',{name:'PMS Review',exact:true}).click();assert.equal(await page.locator('#opsMonth').inputValue(),'2026-11');
- await page.getByRole('button',{name:'LMS Roadmap',exact:true}).click();await page.getByRole('button',{name:'Synthetic roadmap item',exact:true}).waitFor();
+ await visit(page,'User Management');await page.getByText('Employee profiles',{exact:true}).waitFor();await page.getByText('Roles and permissions',{exact:true}).waitFor();
+ await visit(page,'PMS Review');await page.getByText('Stage-wise review progress',{exact:true}).waitFor();
+ assert.equal(await page.locator('#opsMonth').inputValue(),'2026-11');await visit(page,'Calendar');assert.notEqual(await page.locator('#opsMonth').inputValue(),'2026-11');await visit(page,'PMS Review');assert.equal(await page.locator('#opsMonth').inputValue(),'2026-11');
+ await visit(page,'LMS Roadmap');await page.getByRole('button',{name:'Synthetic roadmap item',exact:true}).waitFor();
  assert.deepEqual(errors,[]);await page.close();}finally{await browser.close();}
 });
 test('member mobile: admin actions hidden and navigation remains usable',async()=>{
  const browser=await chromium.launch({headless:true});try{const {page,errors}=await open(browser,'Member',390);
  assert.equal(await page.locator('[data-page="users"]').isVisible(),false);assert.equal(await page.locator('[data-page="reports"]').isVisible(),false);
- await page.getByRole('button',{name:'My Workspace',exact:true}).click();await page.getByRole('button',{name:'Synthetic assigned item',exact:true}).waitFor();
+ await visit(page,'My Workspace');await page.getByRole('button',{name:'Synthetic assigned item',exact:true}).waitFor();
  assert.equal(await page.getByRole('button',{name:'Synthetic roadmap item',exact:true}).count(),0);
  assert.equal(await page.locator('#add').isVisible(),false);assert.deepEqual(errors,[]);await page.close();}finally{await browser.close();}
 });
 
 test('Team Lead interface hides organization-wide operations and administration',async()=>{
  const browser=await chromium.launch({headless:true});try{const {page,errors}=await open(browser,'Team Lead');
- for(const route of ['users','reports','pms','org','checks','audit'])assert.equal(await page.locator('[data-page="'+route+'"]').isVisible(),false);
- await page.getByRole('button',{name:'Team Board',exact:true}).click();
+ for(const route of ['users','reports','pms','org','checks','audit'])assert.equal(await page.locator('[data-page="'+route+'"]').evaluate(n=>n.hidden),true);
+ await visit(page,'Team Board');
  await page.getByRole('button',{name:'Synthetic assigned item',exact:true}).waitFor();
  assert.equal(await page.getByRole('button',{name:'Synthetic roadmap item',exact:true}).count(),0);
  assert.equal(await page.locator('#add').isVisible(),false);
@@ -54,5 +62,27 @@ test('Team Lead interface hides organization-wide operations and administration'
  assert.equal(await page.locator('#form [name="owner"]').isDisabled(),true);
  assert.equal(await page.locator('#form [name="due"]').isDisabled(),true);
  assert.deepEqual(errors,[]);await page.close();
+ }finally{await browser.close();}
+});
+
+test('responsive shell has stable geometry, independently scrollable navigation and no page-level horizontal overflow',async()=>{
+ const browser=await chromium.launch({headless:true});try{
+ for(const width of [1440,1024,768,390]){
+  const {page,errors}=await open(browser,'Admin',width);
+  const desktop=width>1000;
+  const header=await page.locator('header').boundingBox(),main=await page.locator('#taskPage').boundingBox();
+  assert.ok(header&&main);assert.ok(Math.abs(header.x-main.x)<=1);assert.ok(Math.abs(header.y+header.height-main.y)<=1);
+  if(desktop){const nav=await page.locator('#nav').boundingBox();assert.ok(nav);assert.equal(nav.x,0);assert.equal(nav.y,0);assert.ok(Math.abs(nav.x+nav.width-main.x)<=1);assert.ok(Math.abs(nav.height-900)<=1);}
+  else{assert.equal(await page.locator('#navToggle').getAttribute('aria-expanded'),'false');assert.equal(await page.locator('#nav').isVisible(),false);}
+  await capture(page,'overview-'+width);
+  await visit(page,'Team Board');await page.locator('.worktable').first().waitFor();
+  const nextMain=await page.locator('#taskPage').boundingBox();assert.ok(Math.abs(nextMain.x-main.x)<=1);assert.ok(Math.abs(nextMain.y-main.y)<=1);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.equal(await page.evaluate(()=>{const m=document.querySelector('#taskPage');return m.scrollWidth<=m.clientWidth+2}),true);
+  await capture(page,'tasks-'+width);
+  if(!desktop){assert.equal(await page.locator('#navToggle').getAttribute('aria-expanded'),'false');await page.locator('#navToggle').click();await page.locator('#nav').waitFor({state:'visible'});await capture(page,'navigation-'+width);await page.keyboard.press('Escape');assert.equal(await page.locator('#navToggle').getAttribute('aria-expanded'),'false');}
+  else{await page.locator('#navToggle').click();assert.equal(await page.locator('#nav').isVisible(),false);await page.locator('#navToggle').click();assert.equal(await page.locator('#nav').isVisible(),true);}
+  assert.deepEqual(errors,[]);await page.close();
+ }
  }finally{await browser.close();}
 });
