@@ -8,3 +8,18 @@ Create a standalone Apps Script project, enable the Apps Script API, install `@g
 Initial MVP: task board, owner assignment, priorities, status, deadlines, blockers and activity log. Later: recurring checks, PMS snapshots, policy milestones, onboarding, LMS roadmap and integrations.
 
 Never commit employee records, production exports, tokens or secrets. Use a private runtime spreadsheet. Deployment and user acceptance tests are required before production use.
+
+## Team workflows (0.2 draft)
+New installations automatically create Subtasks, Comments and Daily_Review sheets. Existing installations: run migrateWorkspace_ from the editor as the configured owner before deploying the new version. The review screen shows open due/overdue, waiting and blocked tasks; admins record dated decisions. Members may edit owned tasks; all allowlisted users can read the team board; viewers cannot write. Use only data appropriate for the entire authorized team.
+
+## Acceptance checklist (not yet executed)
+- Owner setup and repeat migration preserve existing tasks.
+- Deny unknown accounts and accounts with unavailable identity.
+- Verify viewer cannot write and member cannot change another owner's task.
+- Create task, add subtask, attempt completion while subtask is open, finish subtask and close parent.
+- Post comments and record review decision; verify persistence after refresh.
+- Check original due date, concurrent editing conflict, filters and mobile layout.
+- Verify blocked and due-today tasks appear in daily review in Asia/Kolkata timezone.
+- Verify HTML-like user text renders as text and spreadsheet formulas are rejected.
+
+No production deployment or runtime validation has been performed.
