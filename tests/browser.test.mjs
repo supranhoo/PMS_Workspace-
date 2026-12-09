@@ -9,13 +9,13 @@ const tasks=[{id:'synthetic-a',title:'Synthetic roadmap item',stream:'LMS Develo
 async function open(browser,role,width=1366){
  const page=await browser.newPage({viewport:{width,height:900}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
  const user={email:'admin@example.test',role};
- const payload={user,users:[user.email],streams,statuses,tasks:role==='Team Lead'?tasks.filter(t=>t.owner===user.email):tasks};
+ const payload={user,users:[user.email],streams,statuses,tasks:role==='Team Lead'?tasks.filter(t=>t.owner===user.email):tasks,...(role==='Team Lead'?{}:{orgSummary:{mapped:10,propagated:8}})};
  const ops={user,date:'2026-12-09',availableMonths:['2026-11'],stages:['KRA Set','Approved'],snapshots:[{date:'0000-00-02',counts:[10,2],total:13}],org:[{owner:'Synthetic owner',mapped:10,propagated:8}],checks:[{name:'Synthetic check',status:'Pending',evidence:'',actor:''}]};
  const api={listTasks:payload,operations:ops,workflowBoard:{user,users:payload.users,templates:{'LMS Development':['Review']},items:tasks.map(t=>({...t,milestones:[],reference:'',department:''}))},userDirectory:{actor:user.email,owner:user.email,users:[{...user,open:1,completed:0,lastVisit:''}],pendingOwners:[]},adminProfiles:{profiles:[],streams},rolePolicy:{roles:['Owner','Admin','Member','Viewer'],permissions:[['View workspace',true,true,true,true]]},adminAuditLog:[],taskDetails:{subtasks:[],comments:[]},taskAttachments:[]};
  Object.assign(api,{
   commitments:{date:'2026-12-09',items:[{id:'c1',taskId:'synthetic-b',owner:user.email,description:'Synthetic commitment',status:'Open'}]},
   timelineData:{today:'2026-12-09',items:tasks.map(t=>({...t,start:'2026-12-01',startBasis:'Planned',done:0,total:2}))},
-  workloadReport:{date:'2026-12-09',rows:[{owner:user.email,open:1,dueToday:0,overdue:0,blocked:0,completed:0}]},
+  workloadReport:{date:'2026-12-09',rows:[{owner:user.email,open:1,dueToday:0,overdue:0,blocked:0,completed:0}],...(role==='Admin'?{quality:{total:2,open:2,unassigned:1,unverified:0,missingDue:0,missingNext:0,duplicateGroups:0,duplicateRecords:0,candidates:[]}}:{})},
   managementReport:{from:'2026-12-01',to:'2026-12-09',today:'2026-12-09',rows:[{owner:user.email,open:1,overdue:0,due:1,onTime:0,unknownClosure:0,commitments:1,commitDone:0,age0to7:0,age8to15:1,age16to30:0,age31plus:0,unknownAge:0}]},
   workspaceConfig:{streams,templates:{'LMS Development':['Review'],'New Joiner KRA':['Map'],'KRA Mapping':['Review'],'Policy Management':['Approve']}},
   notificationSettings:{enabled:false,escalationDays:3,escalationEmail:'',recipients:[]},
@@ -27,7 +27,7 @@ async function open(browser,role,width=1366){
  });
  api.workflowBoard.templates=api.workspaceConfig.templates;
  const mock='<script>window.__testResponses='+JSON.stringify(api)+';('+function(){
-  function rpc(ok,fail){return new Proxy({}, {get(target,name){if(name==='withSuccessHandler')return handler=>rpc(handler,fail);if(name==='withFailureHandler')return handler=>rpc(ok,handler);return (...args)=>setTimeout(()=>{if(Object.hasOwn(window.__testResponses,name)){const response=structuredClone(window.__testResponses[name]);if(name==='operations'&&args[0]!=='2026-11')response.snapshots=[];ok(response);}else{fail({message:'Unexpected test RPC '+name});}},window.__testDelay||0);}});}
+  function rpc(ok,fail){return new Proxy({}, {get(target,name){if(name==='withSuccessHandler')return handler=>rpc(handler,fail);if(name==='withFailureHandler')return handler=>rpc(ok,handler);return (...args)=>{(window.__testCalls??=[]).push(name);return setTimeout(()=>{if(Object.hasOwn(window.__testResponses,name)){const response=structuredClone(window.__testResponses[name]);if(name==='operations'&&args[0]!=='2026-11')response.snapshots=[];ok(response);}else{fail({message:'Unexpected test RPC '+name});}},window.__testDelay||0);};}});}
   window.google={script:{run:rpc(()=>{},()=>{})}};
  }.toString()+')();</script>';
  await page.setContent(html.replace('<script>',mock+'<script>'));
@@ -180,6 +180,20 @@ test('Viewer cannot edit task or access administration',async()=>{
  assert.equal(await page.locator('#save').isVisible(),false);
  assert.equal(await page.locator('#form [name="title"]').isDisabled(),true);
  assert.equal(await page.locator('#commentAdd').isDisabled(),true);
+ assert.deepEqual(errors,[]);await page.close();
+ }finally{await browser.close();}
+});
+
+test('overview avoids redundant operations RPC and admin data readiness links filter open tasks',async()=>{
+ const browser=await chromium.launch({headless:true});try{
+ const {page,errors}=await open(browser,'Admin');
+ assert.match(await page.locator('#overviewContent .attention-summary').innerText(),/8 \/ 10 propagated/);
+ assert.equal(await page.evaluate(()=>window.__testCalls.filter(n=>n==='operations').length),0);
+ await visit(page,'Team workload');await page.getByText('Data readiness',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Review unassigned',exact:true}).click();
+ assert.equal(await page.locator('#attentionFilter').inputValue(),'unassigned');
+ assert.equal(await page.locator('.task-row').count(),1);
+ await visit(page,'Overview');assert.equal(await page.evaluate(()=>window.__testCalls.filter(n=>n==='operations').length),0);
  assert.deepEqual(errors,[]);await page.close();
  }finally{await browser.close();}
 });
