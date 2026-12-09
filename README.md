@@ -10,6 +10,7 @@ Internal PMS team task, workflow and operations management application built on 
 | [Agent handover](agent.md) | Living progress register, pending work, acceptance criteria and cross-agent continuation protocol |
 | [AGENTS.md](AGENTS.md) | Coding-agent entry point |
 | [SSOT](SSOT.md) | Current functional specification, role rules, data dictionary, formulas, release status and boundaries |
+| [Access control audit](docs/ACCESS_CONTROL.md) | RPC inventory, permission hardening and proposed Team Lead scope |
 | [ADR](ADR.md) | Architecture decisions, alternatives, consequences and proposed changes |
 | [Deployment and recovery](docs/DEPLOYMENT.md) | Environment setup, release procedure, acceptance, backup and rollback |
 | [Staging PR #1](https://github.com/supranhoo/PMS_Workspace-/pull/1) | Development and review history |
@@ -66,6 +67,8 @@ On Linux CI, install Chromium OS dependencies with npx playwright install --with
 - Team Lead scope, row-level read controls, external PMS integration, binary upload and native XLSX/PDF exports are not implemented.
 
 ## Current maintenance update
+The v2.1 authorization-hardening patch and expanded regression suite passed 27 backend and two Chromium tests ([CI evidence](https://github.com/supranhoo/PMS_Workspace-/actions/runs/48268655289)); matching publication remains pending verification. Team Lead design is proposed, not enabled.
+
 The verified baseline includes recorded-month discovery, independent calendar/review selection and locked administrator rechecks. Use agent.md for the next task, current blockers and newer verification evidence.
 
 ## Maintenance
