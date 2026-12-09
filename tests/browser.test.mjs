@@ -44,7 +44,7 @@ test('admin desktop: dashboard, tasks, filters, drawer, user management and oper
 });
 test('member mobile: admin actions hidden and navigation remains usable',async()=>{
  const browser=await chromium.launch({headless:true});try{const {page,errors}=await open(browser,'Member',390);
- assert.equal(await page.locator('[data-page="users"]').isVisible(),false);assert.equal(await page.locator('[data-page="reports"]').isVisible(),false);
+ assert.equal(await page.locator('[data-page="users"]').evaluate(n=>n.hidden),true);assert.equal(await page.locator('[data-page="reports"]').evaluate(n=>n.hidden),true);
  await visit(page,'My Workspace');await page.getByRole('button',{name:'Synthetic assigned item',exact:true}).waitFor();
  assert.equal(await page.getByRole('button',{name:'Synthetic roadmap item',exact:true}).count(),0);
  assert.equal(await page.locator('#add').isVisible(),false);assert.deepEqual(errors,[]);await page.close();}finally{await browser.close();}
@@ -80,6 +80,7 @@ test('responsive shell has stable geometry, independently scrollable navigation 
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   assert.equal(await page.evaluate(()=>{const m=document.querySelector('#taskPage');return m.scrollWidth<=m.clientWidth+2}),true);
   await capture(page,'tasks-'+width);
+  const checkbox=page.locator('[data-task-id]').first();const pos=await page.locator('.worktable').first().boundingBox();await checkbox.check();assert.equal(await checkbox.isChecked(),true);assert.equal(await checkbox.evaluate(n=>n===document.activeElement),true);const after=await page.locator('.worktable').first().boundingBox();assert.ok(Math.abs(pos.y-after.y)<=1);await checkbox.uncheck();
   if(!desktop){assert.equal(await page.locator('#navToggle').getAttribute('aria-expanded'),'false');await page.locator('#navToggle').click();await page.locator('#nav').waitFor({state:'visible'});await capture(page,'navigation-'+width);await page.keyboard.press('Escape');assert.equal(await page.locator('#navToggle').getAttribute('aria-expanded'),'false');}
   else{await page.locator('#navToggle').click();assert.equal(await page.locator('#nav').isVisible(),false);await page.locator('#navToggle').click();assert.equal(await page.locator('#nav').isVisible(),true);}
   assert.deepEqual(errors,[]);await page.close();
