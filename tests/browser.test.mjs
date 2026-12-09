@@ -87,3 +87,20 @@ test('responsive shell has stable geometry, independently scrollable navigation 
  }
  }finally{await browser.close();}
 });
+
+test('mobile task cards and compact filters remain usable',async()=>{
+ const browser=await chromium.launch({headless:true});try{const {page,errors}=await open(browser,'Admin',390);
+ await visit(page,'Team Board');
+ assert.equal(await page.locator('#filterDisclosure').evaluate(n=>n.open),false);
+ assert.equal(await page.locator('#search').isVisible(),false);
+ assert.equal(await page.locator('.task-row').first().evaluate(n=>getComputedStyle(n).display),'grid');
+ const card=await page.locator('.task-row').first().boundingBox();assert.ok(card&&card.y<480,'First task should appear in the first half of the viewport');
+ await page.locator('#filterDisclosure summary').click();await page.locator('#owner').selectOption('__unassigned__');
+ assert.match(await page.locator('#filterCount').innerText(),/1 active/);
+ assert.equal(await page.locator('.task-row').count(),1);
+ await page.locator('#filterDisclosure summary').click();
+ await page.locator('.task-row .linkbtn').first().click();await page.locator('#editor').waitFor({state:'visible'});
+ await page.locator('#close').click();await capture(page,'mobile-filtered-cards');
+ assert.deepEqual(errors,[]);await page.close();
+ }finally{await browser.close();}
+});
