@@ -10,6 +10,7 @@ function setupWorkspace_(){
  db.insertSheet('Users').appendRow(['email','role']).appendRow([admin,'Admin']);
  db.insertSheet('Activity').appendRow(['timestamp','actor','taskId','action','detail']);
  p.setProperty('DB_ID',db.getId());
+ migrateWorkspace_();
 }
 function db_(){return SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('DB_ID'));}
 function users_(){return db_().getSheetByName('Users').getDataRange().getDisplayValues().slice(1).filter(r=>r[0]).map(r=>({email:r[0].trim().toLowerCase(),role:r[1]}));}
@@ -33,6 +34,7 @@ function saveTask(input){
  if(!['Backlog','Completed','Cancelled'].includes(status)&&(!due||!next))throw Error('Due date and next action required');
  if(['Waiting','Blocked'].includes(status)&&!blocker)throw Error('Dependency required');
  if(old&&old[7]!==due&&user.role!=='Admin')throw Error('Only admin can change due date');
+ if(old&&status==='Completed'&&tableRows_('Subtasks').some(r=>r[1]===old[0]&&r[3]!=='Done'))throw Error('Complete all subtasks first');
  const id=old?old[0]:Utilities.getUuid(), now=new Date().toISOString(),version=old?Number(old[11])+1:1;
  const row=[id,title,stream,owner,priority,status,old?old[6]||due:due,due,blocker,next,now,String(version)];
  const target=sheet.getRange(old?idx+1:sheet.getLastRow()+1,1,1,HEAD.length);target.setNumberFormat('@').setValues([row]);
@@ -40,3 +42,18 @@ function saveTask(input){
  return {id};
  }finally{lock.releaseLock();}
 }
+
+const EXTRA_TABLES={Subtasks:['id','taskId','title','status','updated','actor'],Comments:['id','taskId','timestamp','author','comment'],Daily_Review:['id','date','taskId','decision','actor','timestamp']};
+function migrateWorkspace_(){
+ const admin=(PropertiesService.getScriptProperties().getProperty('ADMIN_EMAIL')||'').toLowerCase();
+ if(!admin||Session.getEffectiveUser().getEmail().toLowerCase()!==admin)throw Error('Owner only');
+ const db=db_();Object.keys(EXTRA_TABLES).forEach(n=>{if(!db.getSheetByName(n))db.insertSheet(n).appendRow(EXTRA_TABLES[n]);});
+}
+function tableRows_(name){const s=db_().getSheetByName(name);if(!s)throw Error('Owner must run migrateWorkspace_');return s.getDataRange().getDisplayValues().slice(1);}
+function appendText_(name,row){const s=db_().getSheetByName(name);s.getRange(s.getLastRow()+1,1,1,row.length).setNumberFormat('@').setValues([row]);}
+function taskAccess_(id,write){const u=auth_(),t=tableRows_('Tasks').find(r=>r[0]===id);if(!t)throw Error('Task not found');if(write&&(u.role==='Viewer'||(u.role!=='Admin'&&t[3]!==u.email)))throw Error('Not permitted');return {u,t};}
+function taskDetails(id){taskAccess_(id,false);return {subtasks:tableRows_('Subtasks').filter(r=>r[1]===id).map(r=>({id:r[0],title:r[2],done:r[3]==='Done'})),comments:tableRows_('Comments').filter(r=>r[1]===id).map(r=>({date:r[2],author:r[3],text:r[4]}))};}
+function changeSubtask(id,subId,title,done){const l=LockService.getScriptLock();l.waitLock(10000);try{const {u,t}=taskAccess_(id,true);if(['Completed','Cancelled'].includes(t[5]))throw Error('Reopen task first');const rows=tableRows_('Subtasks'),i=rows.findIndex(r=>r[0]===subId&&r[1]===id);if(subId&&i<0)throw Error('Subtask not found');const now=new Date().toISOString();if(i>=0){db_().getSheetByName('Subtasks').getRange(i+2,4,1,3).setNumberFormat('@').setValues([[done===true?'Done':'Open',now,u.email]]);}else{const s=clean_(title,300);if(!s)throw Error('Title required');appendText_('Subtasks',[Utilities.getUuid(),id,s,'Open',now,u.email]);}return taskDetails(id);}finally{l.releaseLock();}}
+function addComment(id,comment){const l=LockService.getScriptLock();l.waitLock(10000);try{const {u}=taskAccess_(id,false);if(u.role==='Viewer')throw Error('Read only');const s=clean_(comment,2000);if(!s)throw Error('Comment required');appendText_('Comments',[Utilities.getUuid(),id,new Date().toISOString(),u.email,s]);return taskDetails(id);}finally{l.releaseLock();}}
+function dailyReview(){const d=listTasks(),today=Utilities.formatDate(new Date(),'Asia/Kolkata','yyyy-MM-dd');return {date:today,tasks:d.tasks.filter(t=>!['Completed','Cancelled'].includes(t.status)&&(t.status==='Blocked'||t.status==='Waiting'||(t.due&&t.due<=today))),decisions:tableRows_('Daily_Review').filter(r=>r[1]===today)};}
+function recordDecision(id,decision){const l=LockService.getScriptLock();l.waitLock(10000);try{const {u}=taskAccess_(id,false);if(u.role!=='Admin')throw Error('Admin only');const s=clean_(decision,2000);if(!s)throw Error('Decision required');appendText_('Daily_Review',[Utilities.getUuid(),Utilities.formatDate(new Date(),'Asia/Kolkata','yyyy-MM-dd'),id,s,u.email,new Date().toISOString()]);return dailyReview();}finally{l.releaseLock();}}
