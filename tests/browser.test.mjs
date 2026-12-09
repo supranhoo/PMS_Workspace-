@@ -28,7 +28,7 @@ async function open(browser,role,width=1366){
  });
  api.workflowBoard.templates=api.workspaceConfig.templates;
  const mock='<script>window.__testResponses='+JSON.stringify(api)+';('+function(){
-  function rpc(ok,fail){return new Proxy({}, {get(target,name){if(name==='withSuccessHandler')return handler=>rpc(handler,fail);if(name==='withFailureHandler')return handler=>rpc(ok,handler);return (...args)=>{(window.__testCalls??=[]).push(name);return setTimeout(()=>{if(name==='saveProjectPhases'){const d=window.__testResponses.listTasks;(d.projectPhases??={})[args[0]]=args[1];return ok({saved:true});}if(name==='setTaskPhase'||name==='quickTaskEdit'){const task=window.__testResponses.listTasks.tasks.find(t=>t.id===args[0]);if(!task||task.version!==args[1])return fail({message:'Task changed; refresh'});if(name==='setTaskPhase')task.phase=args[2];else{if(args[2]==='due'&&!args[4])return fail({message:'Due date revision reason required'});task[args[2]]=args[3];}task.version=String(Number(task.version)+1);return ok({saved:true});}if(name==='moveTask'){const task=window.__testResponses.listTasks.tasks.find(t=>t.id===args[0]);if(!task||task.version!==args[1])return fail({message:'Task changed; refresh'});if(args[2]==='Blocked')return fail({message:'Dependency required'});task.status=args[2];task.version=String(Number(task.version)+1);return ok({id:task.id});}if(Object.hasOwn(window.__testResponses,name)){const response=structuredClone(window.__testResponses[name]);if(name==='operations'&&args[0]!=='2026-11')response.snapshots=[];ok(response);}else{fail({message:'Unexpected test RPC '+name});}},window.__testDelay||0);};}});}
+  function rpc(ok,fail){return new Proxy({}, {get(target,name){if(name==='withSuccessHandler')return handler=>rpc(handler,fail);if(name==='withFailureHandler')return handler=>rpc(ok,handler);return (...args)=>{(window.__testCalls??=[]).push(name);return setTimeout(()=>{if(name==='setTaskDependencies'){const tasks=window.__testResponses.listTasks.tasks,t=tasks.find(t=>t.id===args[0]);if(!t||t.version!==args[1])return fail({message:'Task changed; refresh'});t.dependencies=args[2].map(id=>{const p=tasks.find(x=>x.id===id);return {id,title:p.title,status:p.status,due:p.due,sequenceRisk:!!(p.due&&t.due&&p.due>t.due)}});t.version=String(Number(t.version)+1);return ok({saved:true});}if(name==='saveProjectPhases'){const d=window.__testResponses.listTasks;(d.projectPhases??={})[args[0]]=args[1];return ok({saved:true});}if(name==='setTaskPhase'||name==='quickTaskEdit'){const task=window.__testResponses.listTasks.tasks.find(t=>t.id===args[0]);if(!task||task.version!==args[1])return fail({message:'Task changed; refresh'});if(name==='setTaskPhase')task.phase=args[2];else{if(args[2]==='due'&&!args[4])return fail({message:'Due date revision reason required'});task[args[2]]=args[3];}task.version=String(Number(task.version)+1);return ok({saved:true});}if(name==='moveTask'){const task=window.__testResponses.listTasks.tasks.find(t=>t.id===args[0]);if(!task||task.version!==args[1])return fail({message:'Task changed; refresh'});if(args[2]==='Blocked')return fail({message:'Dependency required'});task.status=args[2];task.version=String(Number(task.version)+1);return ok({id:task.id});}if(Object.hasOwn(window.__testResponses,name)){const response=structuredClone(window.__testResponses[name]);if(name==='operations'&&args[0]!=='2026-11')response.snapshots=[];ok(response);}else{fail({message:'Unexpected test RPC '+name});}},window.__testDelay||0);};}});}
   window.google={script:{run:rpc(()=>{},()=>{})}};
  }.toString()+')();</script>';
  await page.setContent(html.replace('<script>',mock+'<script>'));
@@ -278,5 +278,25 @@ test('project phases, inline priority and reasoned deadline revision are availab
  await page.locator('#quickDue').fill('2027-02-05');await page.locator('#quickDueReason').fill('Approved extension');await page.locator('#quickDueSave').click();
  await page.getByRole('button',{name:'Revise deadline for Synthetic roadmap item',exact:true}).filter({hasText:'2027-02-05'}).waitFor();
  assert.deepEqual(errors,[]);await capture(page,'project-custom-phases');await page.close();
+ }finally{await browser.close();}
+});
+
+test('project groups collapse without selecting hidden tasks and prerequisites save within board',async()=>{
+ const browser=await chromium.launch({headless:true});try{
+ const {page,errors}=await open(browser,'Admin');
+ await page.evaluate(()=>{const tasks=window.__testResponses.listTasks.tasks;tasks.push({...tasks[0],id:'synthetic-prereq',title:'Synthetic prerequisite',status:'In Progress',due:'2027-02-10'});});
+ await visit(page,'Projects');await page.getByRole('button',{name:'LMS Development',exact:true}).click();
+ await page.locator('#refresh').click();await page.getByRole('button',{name:'Synthetic prerequisite',exact:true}).waitFor();
+ const group=page.getByRole('button',{name:'Toggle group Backlog',exact:true});
+ await page.getByRole('checkbox',{name:'Select Synthetic roadmap item',exact:true}).check();await group.click();
+ assert.equal(await page.getByRole('button',{name:'Synthetic roadmap item',exact:true}).isVisible(),false);
+ assert.match(await page.locator('.bulk-panel summary').innerText(),/0 selected/);
+ await page.getByRole('checkbox',{name:'Select open tasks on this page',exact:true}).check();
+ assert.equal(await page.locator('[data-task-id="synthetic-a"]').isChecked(),false);
+ await group.click();await page.getByRole('button',{name:'Prerequisites for Synthetic roadmap item',exact:true}).click();
+ await page.locator('#dependencyChoices').getByRole('checkbox',{name:'Synthetic prerequisite',exact:true}).check();
+ assert.match(await page.locator('#dependencyChoices').innerText(),/Deadline sequence conflict/);
+ await page.locator('#dependencySave').click();await page.getByRole('button',{name:'Prerequisites for Synthetic roadmap item',exact:true}).filter({hasText:'1 prerequisite pending'}).waitFor();
+ assert.deepEqual(errors,[]);await capture(page,'project-prerequisite-groups');await page.close();
  }finally{await browser.close();}
 });
