@@ -1,0 +1,17 @@
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+const source=readFileSync(new URL('../src/Code.gs',import.meta.url),'utf8');
+const html=readFileSync(new URL('../src/Index.html',import.meta.url),'utf8');
+const ctx=vm.createContext({});
+vm.runInContext(source,ctx);
+const call=s=>vm.runInContext(s,ctx);
+test('frontend JavaScript parses',()=>{for(const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g))new vm.Script(m[1]);});
+test('valid dates and leap dates',()=>{assert.equal(call("date_('2028-02-29')"),'2028-02-29');assert.equal(call("date_('')"),'');});
+test('invalid dates rejected',()=>{for(const s of ['2026-02-30','2026-13-01','bad'])assert.throws(()=>call('date_('+JSON.stringify(s)+')'));});
+test('integer input',()=>{assert.equal(call("integer_('12')"),12);for(const s of ["''","-1","1.5","NaN"])assert.throws(()=>call('integer_('+s+')'));});
+test('spreadsheet formula protection',()=>{assert.throws(()=>call("clean_('=1+1',100)"));assert.equal(call("clean_('Normal task',100)"),'Normal task');});
+test('workflow template consistency',()=>{assert.equal(call("WORKFLOW_TEMPLATES['New Joiner KRA'].length"),8);assert.equal(call('Object.keys(WORKFLOW_TEMPLATES).every(x=>STREAMS.includes(x))'),true);});
+test('authorization denies unknown and unavailable identities',()=>{ctx.Session={getActiveUser:()=>({getEmail:()=>''})};assert.throws(()=>call('auth_()'),/Access denied/);ctx.Session={getActiveUser:()=>({getEmail:()=>'unknown@example.test'})};call('users_=()=>[]');assert.throws(()=>call('auth_()'),/Access denied/);});
+test('viewer cannot save tasks',()=>{call("auth_=()=>({email:'viewer@example.test',role:'Viewer'})");assert.throws(()=>call('saveTask({})'),/Read only/);});
