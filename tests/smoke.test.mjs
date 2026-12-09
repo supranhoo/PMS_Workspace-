@@ -26,7 +26,7 @@ function fixture(){
  const tables={},props=new Map([['ADMIN_EMAIL','admin@example.test']]);let email='admin@example.test',id=0;
  function sheet(name){return {setName(n){tables[n]=tables[name];delete tables[name];return sheet(n)},appendRow(row){tables[name].push(row.map(String));return this},getLastRow(){return tables[name].length},getDataRange(){return {getDisplayValues:()=>tables[name].map(r=>r.slice())}},getRange(row,col){return {setNumberFormat(){return this},setValues(values){values.forEach((v,i)=>{const a=tables[name][row+i-1]||[];v.forEach((x,j)=>a[col+j-1]=String(x));tables[name][row+i-1]=a});return this}}}}}
  const db={getId:()=> 'synthetic-db',getSheets:()=>[sheet('Sheet1')],insertSheet(n){tables[n]=[];return sheet(n)},getSheetByName:n=>tables[n]?sheet(n):null};
- const context=vm.createContext({console:{log(){}},PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k)||null,setProperty:(k,v)=>props.set(k,v)})},Session:{getActiveUser:()=>({getEmail:()=>email}),getEffectiveUser:()=>({getEmail:()=> 'admin@example.test'})},SpreadsheetApp:{create:()=>{tables.Sheet1=[];return db},openById:()=>db},LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},Utilities:{getUuid:()=> 'synthetic-'+(++id),formatDate:(d,t,f)=>f==='u'?'3':'2026-12-09'}});
+ const context=vm.createContext({console:{log(){}},PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k)||null,setProperty:(k,v)=>props.set(k,v)})},Session:{getActiveUser:()=>({getEmail:()=>email}),getEffectiveUser:()=>({getEmail:()=> 'admin@example.test'})},SpreadsheetApp:{create:()=>{tables.Sheet1=[];return db},openById:()=>db},LockService:{getScriptLock:()=>({waitLock(){},tryLock(){return true},releaseLock(){}})},Utilities:{getUuid:()=> 'synthetic-'+(++id),formatDate:(d,t,f)=>f==='u'?'3':'2026-12-09'}});
  vm.runInContext(source,context);
  return {tables,props,as:e=>{email=e},run:s=>vm.runInContext(s,context)};
 }
@@ -71,4 +71,27 @@ test('nonowner admin cannot promote or change another administrator',()=>{
  const f=fixture();f.run('initializeWorkspace()');f.run("saveTeamUser('other@example.test','Admin')");f.as('other@example.test');
  assert.throws(()=>f.run("saveTeamUser('new@example.test','Admin')"),/Only project owner/);
  assert.throws(()=>f.run("saveTeamUser('admin@example.test','Member')"),/Only project owner/);
+});
+
+test('bulk updates validate all tasks before writing and preserve original deadlines',()=>{
+ const f=fixture();f.run('initializeWorkspace()');
+ f.run("saveTask({title:'Synthetic task A',stream:'General Tasks',owner:'',priority:'Medium',status:'Backlog',due:'2026-12-10',nextAction:'Review'})");
+ f.run("saveTask({title:'Synthetic task B',stream:'General Tasks',owner:'',priority:'Medium',status:'Backlog',due:'2026-12-11',nextAction:'Review'})");
+ const [a,b]=f.tables.Tasks.slice(1).map(r=>r[0]);
+ f.run("changeSubtask('"+b+"','','Pending milestone',false)");
+ const selection=JSON.stringify([{id:a,version:'1'},{id:b,version:'1'}]);
+ assert.throws(()=>f.run("bulkUpdateTasks("+selection+",{field:'status',value:'Completed',reason:'Review'})"),/Complete all subtasks/);
+ assert.equal(f.tables.Tasks[1][5],'Backlog');assert.equal(f.tables.Tasks[2][5],'Backlog');
+ f.run("bulkUpdateTasks("+selection+",{field:'due',value:'2026-12-20',reason:'Approved revision'})");
+ assert.equal(f.tables.Tasks[1][6],'2026-12-10');assert.equal(f.tables.Tasks[1][7],'2026-12-20');assert.equal(f.tables.Tasks[2][6],'2026-12-11');
+ assert.throws(()=>f.run("bulkUpdateTasks("+selection+",{field:'due',value:'2026-12-21',reason:'Stale'})"),/changed/);
+});
+test('authenticated visit storage and role policy are protected',()=>{
+ const f=fixture();f.run('initializeWorkspace()');f.run("recordVisit_('admin@example.test')");
+ assert.equal(f.tables.User_Visits[1][0],'admin@example.test');
+ assert.ok(f.run("userDirectory().users[0].lastVisit"));
+ assert.equal(f.run('rolePolicy().isOwner'),true);
+ f.run("saveTeamUser('member@example.test','Member')");f.as('member@example.test');
+ assert.throws(()=>f.run('rolePolicy()'),/Admin only/);
+ assert.throws(()=>f.run('bulkUpdateTasks([], {})'),/Admin only/);
 });
