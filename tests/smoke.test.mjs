@@ -23,12 +23,12 @@ test('custom workstreams are included without duplicates',()=>{call("tableRows_=
 test('inactive identity is denied',()=>{call("users_=()=>[{email:'inactive@example.test',role:'Inactive'}]");ctx.Session={getActiveUser:()=>({getEmail:()=>'inactive@example.test'})};call("auth_= "+source.match(/function auth_\(\)\{[^\n]+\}/)[0]);assert.throws(()=>call('auth_()'),/Access denied/);});
 
 function fixture(){
- const tables={},props=new Map([['ADMIN_EMAIL','admin@example.test']]);let email='admin@example.test',id=0;
+ const tables={},props=new Map([['ADMIN_EMAIL','admin@example.test']]);let email='admin@example.test',id=0,onLock=null;
  function sheet(name){return {setName(n){tables[n]=tables[name];delete tables[name];return sheet(n)},appendRow(row){tables[name].push(row.map(String));return this},getLastRow(){return tables[name].length},getDataRange(){return {getDisplayValues:()=>tables[name].map(r=>r.slice())}},getRange(row,col){return {setNumberFormat(){return this},setValues(values){values.forEach((v,i)=>{const a=tables[name][row+i-1]||[];v.forEach((x,j)=>a[col+j-1]=String(x));tables[name][row+i-1]=a});return this}}}}}
  const db={getId:()=> 'synthetic-db',getSheets:()=>[sheet('Sheet1')],insertSheet(n){tables[n]=[];return sheet(n)},getSheetByName:n=>tables[n]?sheet(n):null};
- const context=vm.createContext({console:{log(){}},PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k)||null,setProperty:(k,v)=>props.set(k,v)})},Session:{getActiveUser:()=>({getEmail:()=>email}),getEffectiveUser:()=>({getEmail:()=> 'admin@example.test'})},SpreadsheetApp:{create:()=>{tables.Sheet1=[];return db},openById:()=>db},LockService:{getScriptLock:()=>({waitLock(){},tryLock(){return true},releaseLock(){}})},Utilities:{getUuid:()=> 'synthetic-'+(++id),formatDate:(d,t,f)=>f==='u'?'3':'2026-12-09'}});
+ const context=vm.createContext({console:{log(){}},PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k)||null,setProperty:(k,v)=>props.set(k,v)})},Session:{getActiveUser:()=>({getEmail:()=>email}),getEffectiveUser:()=>({getEmail:()=> 'admin@example.test'})},SpreadsheetApp:{create:()=>{tables.Sheet1=[];return db},openById:()=>db},LockService:{getScriptLock:()=>({waitLock(){if(onLock){const fn=onLock;onLock=null;fn()}},tryLock(){return true},releaseLock(){}})},Utilities:{getUuid:()=> 'synthetic-'+(++id),formatDate:(d,t,f)=>f==='u'?'3':'2026-12-09'}});
  vm.runInContext(source,context);
- return {tables,props,as:e=>{email=e},run:s=>vm.runInContext(s,context)};
+ return {tables,props,as:e=>{email=e},onNextLock:fn=>{onLock=fn},run:s=>vm.runInContext(s,context)};
 }
 test('initialize, migrate and persist synthetic task lifecycle',()=>{
  const f=fixture();f.run('initializeWorkspace()');f.run('initializeWorkspace()');
@@ -104,4 +104,40 @@ test('PMS snapshots advertise recorded months without changing selected-period r
  assert.equal(JSON.stringify(d.availableMonths),'["2026-11","2026-10"]');
  assert.equal(d.snapshots.length,0);
  assert.equal(f.run("operations('2026-11').snapshots[0].total"),44);
+});
+
+function securityFixture(){
+ const f=fixture();f.run('initializeWorkspace()');
+ for(const [email,role] of [['member@example.test','Member'],['other@example.test','Member'],['viewer@example.test','Viewer'],['delegate@example.test','Admin']])f.run('saveTeamUser('+JSON.stringify(email)+','+JSON.stringify(role)+')');
+ f.tables.Users.push(['inactive@example.test','Inactive']);
+ f.run("saveTask({title:'Synthetic owned task',stream:'General Tasks',owner:'member@example.test',priority:'Medium',status:'Backlog',due:'2026-12-10',nextAction:'Review'})");
+ f.run("saveTask({title:'Synthetic other task',stream:'General Tasks',owner:'other@example.test',priority:'Medium',status:'Backlog',due:'2026-12-10',nextAction:'Review'})");
+ return f;
+}
+const adminCalls=['listTeamUsers()','userDirectory()','adminProfiles()','adminAuditLog()','rolePolicy()','workspaceConfig()','notificationSettings()','escalationPreview()','reminderPreview()',"managementReport('2026-12-01','2026-12-09')","reportCsv('2026-12-01','2026-12-09')","saveTeamUser('new@example.test','Member')","deactivateUser('other@example.test')","saveUserProfile({})","bulkAssignTasks([],'')","bulkUpdateTasks([],{})","createWorkflow({})","saveSnapshot('2026-12','2026-12-09',[],0)","saveOrgKpi('2026-12','Synthetic',1,0)","importTasks('',false)","addWorkstream('Synthetic')","saveTemplate('General Tasks',['One'])","saveEscalationSettings(3,'')","createCommitment('x','2026-12-10','Review')","recordDecision('synthetic-1','Review')"];
+test('non-admin roles cannot call administrative RPCs directly',()=>{
+ const f=securityFixture();for(const email of ['member@example.test','viewer@example.test']){f.as(email);const snapshot=JSON.stringify(f.tables);for(const expr of adminCalls)assert.throws(()=>f.run(expr),/Admin only|Task not found/,expr);assert.equal(JSON.stringify(f.tables),snapshot);}
+});
+test('inactive, unknown and blank identities cannot read or mutate shared records',()=>{
+ const f=securityFixture();for(const email of ['inactive@example.test','unknown@example.test','']){f.as(email);const snapshot=JSON.stringify(f.tables);for(const expr of ['listTasks()','dailyReview()','workflowBoard()','timelineData()','workloadReport()', "operations('2026-12')","commitments('2026-12-09')","taskDetails('synthetic-1')","taskHistory('synthetic-1')","taskAttachments('synthetic-1')","saveTask({})",...adminCalls])assert.throws(()=>f.run(expr),/Access denied/,expr);assert.equal(JSON.stringify(f.tables),snapshot);}
+});
+test('member cannot mutate another task or its attachments or milestones; viewer cannot write',()=>{
+ const f=securityFixture(),own=f.tables.Tasks[1][0],other=f.tables.Tasks[2][0];f.as('member@example.test');
+ assert.equal(f.run('listTasks().tasks.length'),2);const snapshot=JSON.stringify(f.tables);
+ for(const expr of [`moveTask('${other}','1','In Progress')`,`changeSubtask('${other}','','Step',false)`,`addAttachment('${other}','Link','https://docs.google.com/document/d/example/edit')`])assert.throws(()=>f.run(expr),/Not permitted/);
+ assert.equal(JSON.stringify(f.tables),snapshot);f.as('viewer@example.test');
+ for(const expr of [`moveTask('${own}','1','Completed')`,`changeSubtask('${own}','','Step',false)`,`addComment('${own}','Comment')`,`addAttachment('${own}','Link','https://docs.google.com/document/d/example/edit')`,"saveCompliance('2026-12','Weightage % Check','Done','Evidence')","updateCommitment('x','Done')"])assert.throws(()=>f.run(expr),/Not permitted|Read only/);
+ assert.equal(JSON.stringify(f.tables),snapshot);
+});
+test('privilege revoked while waiting for lock prevents task and administrative writes',()=>{
+ const f=securityFixture(),id=f.tables.Tasks[1][0];f.as('member@example.test');f.onNextLock(()=>{f.tables.Users.find(r=>r[0]==='member@example.test')[1]='Viewer'});
+ assert.throws(()=>f.run(`saveTask({id:'${id}',version:'1',title:'Changed',stream:'General Tasks',owner:'member@example.test',priority:'Medium',status:'Backlog',due:'2026-12-10',nextAction:'Review'})`),/Read only/);assert.equal(f.tables.Tasks[1][1],'Synthetic owned task');
+ f.as('delegate@example.test');f.onNextLock(()=>{f.tables.Users.find(r=>r[0]==='delegate@example.test')[1]='Member'});
+ assert.throws(()=>f.run("saveSnapshot('2026-12','2026-12-09',[1,2,3,4,5,6,7,8],36)"),/Admin only/);assert.equal(f.tables.PMS_Snapshot.length,1);
+});
+test('assignment and attachment eligibility rechecked under lock',()=>{
+ const f=securityFixture(),id=f.tables.Tasks[1][0];f.onNextLock(()=>{f.tables.Users.find(r=>r[0]==='other@example.test')[1]='Inactive'});
+ assert.throws(()=>f.run(`bulkAssignTasks([{id:'${id}',version:'1'}],'other@example.test')`),/authorized task owner/);assert.equal(f.tables.Tasks[1][3],'member@example.test');
+ f.as('member@example.test');f.onNextLock(()=>{f.tables.Tasks[1][3]='admin@example.test'});
+ assert.throws(()=>f.run(`addAttachment('${id}','Link','https://docs.google.com/document/d/example/edit')`),/Not permitted/);assert.equal(f.tables.Attachments.length,1);
 });
