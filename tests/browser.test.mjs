@@ -9,7 +9,7 @@ const tasks=[{id:'synthetic-a',title:'Synthetic roadmap item',stream:'LMS Develo
 async function open(browser,role,width=1366){
  const page=await browser.newPage({viewport:{width,height:900}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
  const user={email:'admin@example.test',role};
- const payload={user,users:[user.email],streams,statuses,tasks};
+ const payload={user,users:[user.email],streams,statuses,tasks:role==='Team Lead'?tasks.filter(t=>t.owner===user.email):tasks};
  const ops={user,date:'2026-12-09',availableMonths:['2026-11'],stages:['KRA Set','Approved'],snapshots:[{date:'0000-00-02',counts:[10,2],total:13}],org:[{owner:'Synthetic owner',mapped:10,propagated:8}],checks:[{name:'Synthetic check',status:'Pending',evidence:'',actor:''}]};
  const api={listTasks:payload,operations:ops,workflowBoard:{user,users:payload.users,templates:{'LMS Development':['Review']},items:tasks.map(t=>({...t,milestones:[],reference:'',department:''}))},userDirectory:{actor:user.email,owner:user.email,users:[{...user,open:1,completed:0,lastVisit:''}],pendingOwners:[]},adminProfiles:{profiles:[],streams},rolePolicy:{roles:['Owner','Admin','Member','Viewer'],permissions:[['View workspace',true,true,true,true]]},adminAuditLog:[],taskDetails:{subtasks:[],comments:[]},taskAttachments:[]};
  const mock='<script>window.__testResponses='+JSON.stringify(api)+';('+function(){
@@ -40,4 +40,19 @@ test('member mobile: admin actions hidden and navigation remains usable',async()
  await page.getByRole('button',{name:'My Workspace',exact:true}).click();await page.getByRole('button',{name:'Synthetic assigned item',exact:true}).waitFor();
  assert.equal(await page.getByRole('button',{name:'Synthetic roadmap item',exact:true}).count(),0);
  assert.equal(await page.locator('#add').isVisible(),false);assert.deepEqual(errors,[]);await page.close();}finally{await browser.close();}
+});
+
+test('Team Lead interface hides organization-wide operations and administration',async()=>{
+ const browser=await chromium.launch({headless:true});try{const {page,errors}=await open(browser,'Team Lead');
+ for(const route of ['users','reports','pms','org','checks','audit'])assert.equal(await page.locator('[data-page="'+route+'"]').isVisible(),false);
+ await page.getByRole('button',{name:'Team Board',exact:true}).click();
+ await page.getByRole('button',{name:'Synthetic assigned item',exact:true}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Synthetic roadmap item',exact:true}).count(),0);
+ assert.equal(await page.locator('#add').isVisible(),false);
+ await page.getByRole('button',{name:'Synthetic assigned item',exact:true}).click();
+ assert.equal(await page.locator('#save').isVisible(),true);
+ assert.equal(await page.locator('#form [name="owner"]').isDisabled(),true);
+ assert.equal(await page.locator('#form [name="due"]').isDisabled(),true);
+ assert.deepEqual(errors,[]);await page.close();
+ }finally{await browser.close();}
 });
