@@ -2,7 +2,7 @@
 
 Internal PMS team task, workflow and operations management application built on Google Apps Script V8 and private Google Sheets.
 
-**Release:** v2.0 staging (2026-12-09). Baseline 1eba276 passed 22 backend/integration tests, two synthetic Chromium scenarios, and [staging publication](https://github.com/supranhoo/PMS_Workspace-/actions/runs/48264522850). This is not production approval. Live multi-user authentication and end-to-end acceptance are pending.
+**Release:** v2.0 staging (2026-12-09). Baseline 2d742a0 passed 27 backend/integration tests, two synthetic Chromium scenarios, and [staging publication](https://github.com/supranhoo/PMS_Workspace-/actions/runs/48268832228). This is not production approval. Live multi-user authentication and end-to-end acceptance are pending.
 
 ## Documentation
 | Document | Purpose |
@@ -67,7 +67,7 @@ On Linux CI, install Chromium OS dependencies with npx playwright install --with
 - Team Lead scope, row-level read controls, external PMS integration, binary upload and native XLSX/PDF exports are not implemented.
 
 ## Current maintenance update
-The v2.1 authorization-hardening patch and expanded regression suite passed 27 backend and two Chromium tests ([CI evidence](https://github.com/supranhoo/PMS_Workspace-/actions/runs/48268655289)); matching publication remains pending verification. Team Lead design is proposed, not enabled.
+The v2.1 authorization-hardening patch and expanded regression suite passed 27 backend and two Chromium tests ([CI evidence](https://github.com/supranhoo/PMS_Workspace-/actions/runs/48268655289)); matching-code staging publication succeeded. Team Lead design is proposed, not enabled.
 
 The verified baseline includes recorded-month discovery, independent calendar/review selection and locked administrator rechecks. Use agent.md for the next task, current blockers and newer verification evidence.
 
