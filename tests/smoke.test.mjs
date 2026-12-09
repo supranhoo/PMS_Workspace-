@@ -215,3 +215,15 @@ test('quick task edits reuse role, version and due date revision safeguards',()=
  f.as('member@example.test');edit('1','priority','High');assert.equal(f.tables.Tasks[1][4],'High');assert.throws(()=>edit('2','owner',''),/Admin only/);assert.throws(()=>edit('2','due','2026-12-15','Reason'),/Admin only/);
  f.as('admin@example.test');assert.throws(()=>edit('2','due','2026-12-15'),/revision reason/);edit('2','due','2026-12-15','Approved extension');assert.equal(f.tables.Tasks[1][6],'2026-12-10');assert.equal(f.tables.Tasks[1][7],'2026-12-15');assert.throws(()=>edit('2','priority','Low'),/Task changed/);assert.throws(()=>edit('3','stream','LMS Development'),/Invalid editable field/);
 });
+
+test('same-project prerequisites reject self-links, cross-project links, cycles and stale revisions',()=>{
+ const f=fixture();f.run('initializeWorkspace()');f.run("saveTeamUser('member@example.test','Member')");f.run("saveTeamUser('lead@example.test','Team Lead')");
+ for(const [title,stream,owner,due] of [['First','General Tasks','member@example.test','2026-12-20'],['Second','General Tasks','lead@example.test','2026-12-15'],['Third','General Tasks','admin@example.test','2026-12-25'],['Other','LMS Development','admin@example.test','2026-12-10']])f.run('saveTask('+JSON.stringify({title,stream,owner,due,priority:'Medium',status:'To Do',nextAction:'Review'})+')');
+ const [a,b,c,d]=f.tables.Tasks.slice(1).map(r=>r[0]);const set=(id,v,p)=>f.run('setTaskDependencies('+[id,v,p].map(JSON.stringify).join(',')+')');
+ assert.throws(()=>set(b,'1',[b]),/same project/);assert.throws(()=>set(b,'1',[d]),/same project/);
+ set(b,'1',[a]);assert.equal(f.run('listTasks(true).tasks.find(t=>t.id==='+JSON.stringify(b)+').dependencies[0].sequenceRisk'),true);
+ assert.throws(()=>set(a,'1',[b]),/Circular/);set(c,'1',[b]);assert.throws(()=>set(a,'1',[c]),/Circular/);assert.throws(()=>set(b,'1',[]),/Task changed/);
+ f.as('lead@example.test');assert.equal(f.run('listTasks(true).tasks[0].dependencies.length'),0);assert.throws(()=>set(b,'2',[]),/Admin only/);
+ f.as('admin@example.test');set(b,'2',[]);assert.equal(f.run('listTasks(true).tasks.find(t=>t.id==='+JSON.stringify(b)+').dependencies.length'),0);
+ assert.equal(f.run('timelineData().items.find(t=>t.id==='+JSON.stringify(c)+').dependencies.length'),1);
+});
