@@ -318,3 +318,14 @@ test('project advisory rules match current conditions, preserve scope and never 
  f.as('lead@example.test');const scoped=f.run("previewProjectRules('General Tasks',null)");assert.equal(scoped.rules.find(r=>r.id==='prerequisitesReady').count,0);assert.equal(scoped.rules.find(r=>r.id==='closureReady').restricted,true);assert.throws(()=>f.run('saveProjectRules('+['General Tasks','1',config].map(JSON.stringify).join(',')+')'),/Admin only/);assert.throws(()=>f.run('previewProjectRules('+['General Tasks',config].map(JSON.stringify).join(',')+')'),/Admin only/);
  f.as('admin@example.test');f.run("createProjectFromTemplate('Closure test','blank',false)");f.run("saveTask({title:'Done',stream:'Closure test',owner:'',priority:'Low',status:'Completed',due:'',nextAction:''})");f.run('saveProjectRules('+['Closure test','0',config].map(JSON.stringify).join(',')+')');assert.equal(f.run("previewProjectRules('Closure test',null).rules.find(r=>r.id==='closureReady').count"),1);
 });
+
+test('quick creation uses existing validation and batch subtask restoration is scoped',()=>{
+ const f=fixture();f.run('initializeWorkspace()');f.run("saveTeamUser('lead@example.test','Team Lead')");f.run("saveTeamUser('member@example.test','Member')");
+ const a=f.run("quickCreateTask('General Tasks','Synthetic inline','lead@example.test','2026-12-20','High')").id,b=f.run("quickCreateTask('General Tasks','Restricted parent','member@example.test','','Medium')").id;
+ assert.equal(f.tables.Tasks[1][5],'Backlog');assert.equal(f.tables.Tasks[1][6],'2026-12-20');assert.equal(f.tables.Tasks[1][7],'2026-12-20');
+ for(const id of [a,b])f.run('changeSubtask('+[id,'','Synthetic step',false].map(JSON.stringify).join(',')+')');
+ const ids=JSON.stringify([a,b]);assert.equal(Object.keys(f.run('boardSubtaskDetails('+ids+')')).length,2);
+ f.as('lead@example.test');const d=f.run('boardSubtaskDetails('+ids+')');assert.equal(d[a].subtasks.length,1);assert.equal(d[b],undefined);
+ assert.throws(()=>f.run("quickCreateTask('General Tasks','Unauthorized','','','Medium')"),/Only admin/);
+ f.as('admin@example.test');assert.throws(()=>f.run("quickCreateTask('General Tasks','=1+1','','','Medium')"),/formula/);assert.throws(()=>f.run("quickCreateTask('General Tasks','Invalid','unknown@example.test','','Medium')"),/Invalid task fields/);
+});
