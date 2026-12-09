@@ -182,3 +182,13 @@ test('overview summary is optional and cannot expose global KPI data to a Team L
  assert.equal(f.run('listTasks(true).orgSummary.mapped'),10);assert.equal(f.run('listTasks(true).orgSummary.propagated'),7);
  f.run("saveTeamUser('lead@example.test','Team Lead')");f.as('lead@example.test');assert.equal(f.run('listTasks(true).orgSummary'),undefined);
 });
+
+test('onboarding review reports only open tasks and never grants access or changes records',()=>{
+ const f=fixture();f.run('initializeWorkspace()');f.run("saveTeamUser('member@example.test','Member')");
+ f.run("saveUserProfile({email:'member@example.test',name:'Synthetic member',employeeCode:'E1',manager:'admin@example.test'})");
+ for(const owner of ['', 'member@example.test'])f.run("saveTask("+JSON.stringify({title:'Synthetic task '+owner,stream:'General Tasks',owner,priority:'Medium',status:'Backlog',due:'',nextAction:''})+")");
+ const before=JSON.stringify(f.tables),d=f.run('onboardingReadiness()');
+ assert.equal(d.tasks.length,2);assert.equal(d.groups[0].unassigned,1);assert.equal(d.groups[0].missingDue,2);assert.equal(d.tasks.filter(t=>t.ownerVerified).length,1);
+ assert.equal(d.accounts.filter(a=>a.profileReady).length,1);assert.equal(JSON.stringify(f.tables),before);
+ f.as('member@example.test');assert.throws(()=>f.run('onboardingReadiness()'),/Admin only/);
+});
