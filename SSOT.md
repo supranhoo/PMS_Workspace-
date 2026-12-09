@@ -7,7 +7,7 @@ Internal PMS team work management: a shared task register, daily review, structu
 ## 2. Current release baseline
 - Source of truth for implementation: src/Code.gs, src/Index.html, src/appsscript.json, and tests/.
 - Active development: feature/team-workflows; reviewed integration via PR #1. Staging is not production approval.
-- Verified baseline: commit 0c5e7d6; [Workspace checks](https://github.com/supranhoo/PMS_Workspace-/actions/runs/48260715764) and [staging publication](https://github.com/supranhoo/PMS_Workspace-/actions/runs/48260716019) succeeded, including 21 backend/integration tests and two synthetic Chromium browser scenarios.
+- Verified baseline: commit 1eba276; [Workspace checks](https://github.com/supranhoo/PMS_Workspace-/actions/runs/48264522774) and [staging publication](https://github.com/supranhoo/PMS_Workspace-/actions/runs/48264522850) succeeded, including 22 backend/integration tests and two synthetic Chromium browser scenarios.
 - Live database exists, has imported operational records, and a separate owner-only backup was created and checked on 2026-12-09. Key table contents matched; full restore drill pending. Do not store private dataset counts, names, identities, links, or backup identifiers in public source control.
 - Actual Google authentication across intended accounts, live RPC/Sheets writes, complete accessibility, performance and acceptance testing are outstanding.
 
@@ -89,4 +89,4 @@ CI: Node 22, Ubuntu 24.04, Playwright Chromium with synthetic data, backend VM m
 Production gates: live authenticated UAT, role denial checks, mobile/accessibility/performance checks, backup restore drill on isolated staging, corporate data approval and owner signoff. Team Lead scope is future work. No binary upload, native XLSX/PDF export, external PMS integration or immutable appraisal history.
 
 ## 10. Document maintenance
-Update this SSOT when behavior, schema, formulas, access or release evidence changes. Record consequential architecture choices in ADR; README is onboarding/navigation, DEPLOYMENT is the runbook. Mark proposals and verification status explicitly. Never write private operational data or credentials into documentation.
+Use [agent.md](agent.md) for active backlog, progress and cross-agent handover; completed work is transferred here with verification evidence. Update this SSOT when behavior, schema, formulas, access or release evidence changes. Record consequential architecture choices in ADR; README is onboarding/navigation, DEPLOYMENT is the runbook. Mark proposals and verification status explicitly. Never write private operational data or credentials into documentation.
