@@ -18,7 +18,7 @@ Verify manually in the authenticated staging deployment:
 4. November PMS snapshots, reconciliation differences and organizational KPI totals appear correctly.
 5. Workflow trackers, calendar, timeline and report export work.
 6. Administrator account creation, profile editing, deactivation and audit log work.
-7. Member cannot edit another user's task or manage accounts; Viewer cannot write; unauthorized and inactive accounts are denied.
+7. Member cannot edit another user's task or manage accounts; Viewer cannot write; unauthorized and inactive accounts are denied. Verify Team Lead can edit a direct report task, cannot access an outside task by ID, cannot access an indirect report or global operations, and loses access when the direct report's manager is changed.
 8. Test with each intended Google identity, including cross-domain accounts. Never fall back to effective-user identity for authorization. If active email is blank, keep the deployment restricted and resolve authentication architecture.
 9. Confirm desktop and mobile layout, keyboard navigation, error feedback and retry behavior.
 10. Confirm reminder settings remain disabled unless explicitly authorized.
@@ -32,4 +32,4 @@ Verify manually in the authenticated staging deployment:
 - Do not change access permissions, enable reminders or share the private database without owner approval.
 
 ## Production approval
-Before team onboarding confirm corporate authorization for the storage location, authenticated multi-user tests, backup restore drill, completed acceptance checks and owner approval. Project owner, Admin, Member and Viewer are the supported permission levels. Team Lead scoped access is not implemented. Workstream and reporting-line profile fields are informational, not access restrictions. The application is staging until these checks are complete.
+Before team onboarding confirm corporate authorization for the storage location, authenticated multi-user tests, backup restore drill, completed acceptance checks and owner approval. Project owner, Admin, Team Lead, Member and Viewer are the supported permission levels. Team Lead access is restricted to the lead's own tasks and active direct reports in Member or Team Lead roles. Admin sets each reporting manager through the employee profile. Unassigned tasks, indirect reports, global PMS operations and admin controls are excluded from Team Lead access. Team Leads can update scoped tasks and milestones but cannot assign, create, change deadlines, or edit another user's commitment. Existing Member and Viewer workspace-wide read access is unchanged. Workstream profile fields are informational, not access restrictions. Validate that this policy matches corporate requirements before onboarding. The application is staging until these checks are complete.
