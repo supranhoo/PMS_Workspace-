@@ -1,0 +1,44 @@
+name: Sync Apps Script staging
+on:
+  push:
+    branches: [feature/team-workflows]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: apps-script-staging
+  cancel-in-progress: false
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/feature/team-workflows'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run smoke tests
+        run: node --test tests/smoke.test.mjs
+      - name: Install CLASP
+        run: npm install --global @google/clasp@3
+      - name: Synchronize source to staging project
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          CLASP_JSON: ${{ secrets.CLASP_JSON }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          trap 'rm -f "$HOME/.clasprc.json" .clasp.json' EXIT
+          if [[ -z "$CLASPRC_JSON" || -z "$CLASP_JSON" ]]; then
+            echo "Required GitHub secrets are missing."
+            exit 1
+          fi
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          printf '%s' "$CLASP_JSON" > .clasp.json
+          node -e 'const fs=require("fs"); const c=JSON.parse(fs.readFileSync(".clasp.json","utf8")); if(c.rootDir!=="src" || typeof c.scriptId!=="string" || !c.scriptId) throw Error("Invalid project configuration"); JSON.parse(fs.readFileSync(process.env.HOME+"/.clasprc.json","utf8"));'
+          unset CLASPRC_JSON CLASP_JSON
+          clasp push --force
