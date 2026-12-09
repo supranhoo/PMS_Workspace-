@@ -241,3 +241,12 @@ test('seven primary destinations, project grouping and contextual views keep a s
  await capture(page,'project-board-1440');assert.deepEqual(errors,[]);await page.close();
  }finally{await browser.close();}
 });
+
+test('project subtasks expand within the board and use existing task mutation endpoint',async()=>{
+ const browser=await chromium.launch({headless:true});try{const {page,errors}=await open(browser,'Admin');await visit(page,'Projects');await page.getByRole('button',{name:'LMS Development',exact:true}).click();
+ const toggle=page.getByRole('button',{name:'Expand subtasks for Synthetic roadmap item',exact:true});await toggle.click();await page.getByText('No subtasks yet.',{exact:true}).waitFor();
+ await page.getByRole('textbox',{name:'New subtask for Synthetic roadmap item',exact:true}).fill('Synthetic milestone');await page.getByRole('button',{name:'Add subtask',exact:true}).click();
+ await page.getByRole('checkbox',{name:'Synthetic milestone',exact:true}).waitFor();assert.equal(await page.locator('.project-subtask-row').count(),1);await toggle.click();assert.equal(await page.locator('.project-subtask-row').count(),0);
+ assert.deepEqual(errors,[]);await page.close();
+ }finally{await browser.close();}
+});
