@@ -19,7 +19,7 @@ This is a consolidated decision register reconstructed from implemented source a
 | ADR-012 | Backup and recovery | Accepted, restore drill pending |
 | ADR-013 | Team Lead and record-level access | Proposed, not implemented |
 | ADR-014 | Recorded review period discovery | Accepted; staging verified |
-| ADR-015 | Reauthorize writes under shared lock | Accepted in code; automated tests passed; publication pending |
+| ADR-015 | Reauthorize writes under shared lock | Accepted; staging verified |
 
 ## ADR-001 — Apps Script + private Sheets
 **Context:** Small internal workspace with low infrastructure overhead.
@@ -109,7 +109,7 @@ This is a consolidated decision register reconstructed from implemented source a
 **Context:** A role, owner or eligibility check can become outdated between initial authorization and lock acquisition.
 **Decision:** Retain early checks but reauthorize mutations within the shared script lock, revalidate target eligibility for assignments/attachments and require an authorized owner for new commitments. Existing roles and shared-read behavior remain unchanged.
 **Alternatives:** Rely on initial request authorization or UI restrictions.
-**Consequences:** Reduces stale-privilege writes through application RPCs; does not make Sheets transactional or govern direct spreadsheet edits. See [access control audit](docs/ACCESS_CONTROL.md). Automated tests passed at dbb6ded; staging publication remains pending verification.
+**Consequences:** Reduces stale-privilege writes through application RPCs; does not make Sheets transactional or govern direct spreadsheet edits. See [access control audit](docs/ACCESS_CONTROL.md). Automated tests passed at dbb6ded; matching-code staging publication succeeded at 2d742a0 (run 48268832228).
 
 ## Change procedure
 Use [agent.md](agent.md) to track open architecture work and handovers. Add a new numbered ADR for material architecture changes; mark superseded decisions with links rather than silently rewriting their history. Update SSOT, tests and deployment runbook accordingly.
