@@ -227,3 +227,30 @@ test('same-project prerequisites reject self-links, cross-project links, cycles 
  f.as('admin@example.test');set(b,'2',[]);assert.equal(f.run('listTasks(true).tasks.find(t=>t.id==='+JSON.stringify(b)+').dependencies.length'),0);
  assert.equal(f.run('timelineData().items.find(t=>t.id==='+JSON.stringify(c)+').dependencies.length'),1);
 });
+
+test('individually assigned subtask has independent ownership, deadline, priority and evidence without broadening parent access',()=>{
+ const f=fixture();f.run('initializeWorkspace()');f.run("saveTeamUser('member@example.test','Member')");f.run("saveTeamUser('lead@example.test','Team Lead')");f.run("saveTeamUser('other@example.test','Member')");
+ f.run("saveTask({title:'Synthetic restricted parent',stream:'General Tasks',owner:'member@example.test',priority:'High',status:'To Do',due:'2026-12-20',nextAction:'Review'})");
+ const parent=f.tables.Tasks[1][0];f.run("changeSubtask("+JSON.stringify(parent)+",'','Synthetic subtask',false)");
+ const sub=f.tables.Subtasks[1][0],save=(v,input)=>f.run('saveSubtaskDetails('+[sub,v,input].map(JSON.stringify).join(',')+')');
+ assert.equal(f.tables.Subtask_Details,undefined);
+ save('0',{owner:'lead@example.test',due:'2026-12-15',priority:'Critical',status:'Open',evidence:''});
+ assert.equal(f.run('taskDetails('+JSON.stringify(parent)+').subtasks[0].owner'),'lead@example.test');
+ assert.throws(()=>f.run("saveTeamUser('lead@example.test','Viewer')"),/subtasks/);
+ f.as('member@example.test');assert.throws(()=>save('1',{status:'Done',evidence:'Unauthorized'}),/Not permitted/);
+ assert.throws(()=>f.run('changeSubtask('+[parent,sub,'',true].map(JSON.stringify).join(',')+')'),/Not permitted/);
+ f.as('other@example.test');assert.throws(()=>save('1',{status:'Done',evidence:''}),/Not permitted/);
+ f.as('lead@example.test');assert.equal(f.run('listTasks(true).tasks.length'),0);
+ assert.equal(f.run('listTasks(true).mySubtasks[0].parentId'),'');assert.equal(f.run('listTasks(true).mySubtasks[0].parentTitle'),'Restricted parent task');
+ assert.throws(()=>f.run('taskDetails('+JSON.stringify(parent)+')'),/Task not found/);
+ save('1',{owner:'other@example.test',due:'2026-12-01',priority:'Low',status:'In Progress',evidence:'Working'});
+ assert.equal(f.run('listTasks(true).mySubtasks[0].owner'),'lead@example.test');
+ assert.equal(f.run('listTasks(true).mySubtasks[0].due'),'2026-12-15');
+ assert.equal(f.run('listTasks(true).mySubtasks[0].priority'),'Critical');
+ assert.throws(()=>save('1',{status:'Done',evidence:'Stale'}),/Subtask changed/);
+ save('2',{status:'Done',evidence:'Evidence checked'});
+ f.as('admin@example.test');assert.equal(f.tables.Subtasks[1][3],'Done');
+ assert.equal(f.run('taskDetails('+JSON.stringify(parent)+').subtasks[0].evidence'),'Evidence checked');
+ f.run('moveTask('+[parent,'1','Completed'].map(JSON.stringify).join(',')+')');
+ assert.throws(()=>save('3',{status:'Open',evidence:'',owner:'',priority:'Medium'}),/Not permitted/);
+});
