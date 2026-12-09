@@ -20,7 +20,7 @@ test('management analytics and CSV export require admin',()=>{call("auth_=()=>({
 test('configuration and private import require admin',()=>{assert.throws(()=>call("addWorkstream('Example')"),/Admin only/);assert.throws(()=>call("saveTemplate('General Tasks',['One'])"),/Admin only/);assert.throws(()=>call("importTasks('',false)"),/Admin only/);});
 test('custom templates retain default workflows',()=>{call("tableRows_=name=>name==='Template_Config'?[['General Tasks',JSON.stringify(['Review','Close'])]]:[]");assert.equal(call("templates_()['General Tasks'].length"),2);assert.equal(call("templates_()['New Joiner KRA'].length"),8);});
 test('custom workstreams are included without duplicates',()=>{call("tableRows_=()=>[['General Tasks'],['Synthetic Stream']]");assert.equal(call("streams_().filter(s=>s==='General Tasks').length"),1);assert.equal(call("streams_().includes('Synthetic Stream')"),true);});
-test('inactive identity is denied',()=>{call("users_=()=>[{email:'inactive@example.test',role:'Inactive'}]");ctx.Session={getActiveUser:()=>({getEmail:()=>'inactive@example.test'})};call("auth_= "+source.match(/function auth_\(\)\{[^\n]+\}/)[0]);assert.throws(()=>call('auth_()'),/Access denied/);});
+test('inactive identity is denied',()=>{call("users_=()=>[{email:'inactive@example.test',role:'Inactive'}]");ctx.Session={getActiveUser:()=>({getEmail:()=>'inactive@example.test'})};call("auth_= "+source.match(/function auth_\([^)]*\)\{[^\n]+\}/)[0]);assert.throws(()=>call('auth_()'),/Access denied/);});
 
 function fixture(){
  const tables={},props=new Map([['ADMIN_EMAIL','admin@example.test']]);let email='admin@example.test',id=0,onLock=null;
@@ -342,4 +342,16 @@ test('manual task order persists within a project, rejects cross-project moves a
  assert.throws(()=>move(ids[0],ids[1],false,'0'),/Board order changed/);
  f.as('member@example.test');assert.throws(()=>move(ids[0],ids[1],false,'1'),/Admin only/);
  f.as('admin@example.test');assert.equal(move(ids[0],ids[1],false,'1').version,'2');assert.equal(JSON.stringify(f.tables.Tasks),snapshot);
+});
+
+test('team lead batch restoration reads account and profile scope once per request',()=>{
+ const f=fixture();f.run('initializeWorkspace()');f.run("saveTeamUser('lead@example.test','Team Lead')");f.run("saveTeamUser('member@example.test','Member')");f.run("saveUserProfile({email:'member@example.test',name:'Synthetic member',manager:'lead@example.test'})");
+ const ids=[];for(let i=0;i<6;i++){const id=f.run('quickCreateTask('+['General Tasks','Synthetic task '+i,'member@example.test','','Medium'].map(JSON.stringify).join(',')+')').id;ids.push(id);for(let j=0;j<3;j++)f.run('changeSubtask('+[id,'','Synthetic subtask '+j,false].map(JSON.stringify).join(',')+')');}
+ f.as('lead@example.test');
+ f.run('var accountReads=0,profileReads=0,originalUsers=users_,originalProfiles=profiles_;users_=()=>{accountReads++;return originalUsers()};profiles_=()=>{profileReads++;return originalProfiles()}');
+ const result=f.run('boardSubtaskDetails('+JSON.stringify(ids)+')');
+ assert.equal(Object.values(result).flatMap(x=>x.subtasks).length,18);
+ assert.ok(Object.values(result).flatMap(x=>x.subtasks).every(s=>s.canUpdate));
+ assert.equal(f.run('accountReads'),2);assert.equal(f.run('profileReads'),1);
+ f.run('accountReads=0;profileReads=0');assert.equal(f.run('listTasks(true).tasks.length'),6);assert.equal(f.run('accountReads'),1);assert.equal(f.run('profileReads'),1);
 });
