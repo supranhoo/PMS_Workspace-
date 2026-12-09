@@ -17,7 +17,7 @@ Internal PMS team task, workflow and operations management application built on 
 - Management Overview, My Workspace, Team Board with sortable list, filters, pagination, Kanban and task drawer.
 - Assignment, milestones, discussion, private document links, audit history, bulk status/deadline/owner updates.
 - Daily review, commitments, calendar and project timeline.
-- Monthly PMS snapshots, stage comparison, reconciliation; Organizational KPI propagation and daily compliance.
+- Monthly PMS snapshots, recorded-period discovery, stage comparison, reconciliation; Organizational KPI propagation and daily compliance.
 - New Joiner KRA, KRA Mapping, LMS Roadmap, Policy Management, PMS Application and Recruitment CRM views; configurable workstreams and templates.
 - Team workload, admin delivery and ageing reports, commitment adherence and CSV reports.
 - Admin user directory, profile and reporting hierarchy, role reference, last app visit, audit logs, private CSV import and optional reminders.
@@ -62,6 +62,9 @@ On Linux CI, install Chromium OS dependencies with npx playwright install --with
 - Backup copy and key-table verification completed; isolated restore drill pending.
 - Confirm corporate storage approval, private repository/secret governance and owner production signoff.
 - Team Lead scope, row-level read controls, external PMS integration, binary upload and native XLSX/PDF exports are not implemented.
+
+## Current maintenance update
+The post-baseline maintenance changes add recorded-month discovery, independent calendar/review selection and locked administrator rechecks, with expanded regression coverage. See CI for publication status; the verified baseline above remains the last explicitly recorded release evidence until a newer run is checked.
 
 ## Maintenance
 Update SSOT for every functional/schema/permission change, ADR for significant architecture decisions, README for onboarding and DEPLOYMENT for release or recovery changes. Do not publish HR records, personal identities, private database identifiers, backup URLs or credentials in repository documents.
