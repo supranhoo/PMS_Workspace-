@@ -271,3 +271,16 @@ test('typed project columns validate inputs and respect ownership and project bo
  f.as('admin@example.test');assert.throws(()=>f.run('saveTask({...listTasks().tasks[0],stream:"LMS Development"})'),/Clear custom column values/);
  assert.equal(f.tables.Activity.filter(r=>r[3]==='Custom field updated').length,5);
 });
+
+test('named board views are private, validated and never mutate tasks',()=>{
+ const f=fixture();f.run('initializeWorkspace()');f.run("saveTeamUser('member@example.test','Member')");f.run("saveTeamUser('viewer@example.test','Viewer')");
+ const config={layout:'table',groupBy:'owner',sortKey:'due',sortAsc:true,onlyMine:false,status:'',priority:'High',attention:'overdue',owner:'',hiddenColumns:[]};
+ const save=(name,v=config,stream='General Tasks')=>f.run('saveBoardView('+[stream,name,v].map(JSON.stringify).join(',')+')');
+ const before=JSON.stringify(f.tables.Tasks);assert.equal(f.tables.Board_Views,undefined);
+ const id=save('Management review')[0].id;
+ assert.throws(()=>save('management review'),/already exists/);assert.throws(()=>save('Invalid',{...config,layout:'other'}),/Invalid board view/);assert.throws(()=>save('Invalid',{...config,hiddenColumns:['fake']}),/Invalid hidden column/);
+ f.as('member@example.test');assert.equal(f.run('listTasks(true).savedViews.length'),0);assert.throws(()=>f.run('deleteBoardView('+JSON.stringify(id)+')'),/View not found/);
+ save('Management review');assert.equal(f.run('listTasks(true).savedViews.length'),1);
+ f.as('viewer@example.test');save('Read only view');assert.equal(f.run('listTasks(true).savedViews[0].name'),'Read only view');
+ f.as('admin@example.test');assert.equal(f.run('listTasks(true).savedViews[0].id'),id);f.run('deleteBoardView('+JSON.stringify(id)+')');assert.equal(f.run('listTasks(true).savedViews.length'),0);assert.equal(JSON.stringify(f.tables.Tasks),before);
+});
