@@ -18,6 +18,7 @@ This is a consolidated decision register reconstructed from implemented source a
 | ADR-011 | Optional reminders and private document references | Accepted |
 | ADR-012 | Backup and recovery | Accepted, restore drill pending |
 | ADR-013 | Team Lead and record-level access | Proposed, not implemented |
+| ADR-014 | Recorded review period discovery | Accepted in code; release verification pending |
 
 ## ADR-001 — Apps Script + private Sheets
 **Context:** Small internal workspace with low infrastructure overhead.
@@ -96,6 +97,12 @@ This is a consolidated decision register reconstructed from implemented source a
 **Proposal:** Define scope by reporting line/workstream; explicit backend authorization on list and detail RPCs, comments, documents, reports, exports, commitments, notifications and mutations. Define scope changes and historical visibility.
 **Alternatives:** Continue current shared visibility; migrate to a backend supporting row-level policies.
 **Consequences:** Significant security and regression work. Do not implement by hiding UI menus or treating profile metadata as permission. Requires approved scope, tests and identity validation. Until then only existing roles are supported.
+
+## ADR-014 — Recorded review period discovery
+**Status:** Accepted in code; release verification pending.
+**Context:** A new calendar month may have no snapshots while earlier periods contain useful operational data. Sharing one month selection across calendar and PMS views can also change the review period unintentionally.
+**Decision:** Expose recorded PMS months from the server. On first entry, prefer the current period if populated, otherwise select the latest recorded month. Preserve explicit choices and separate calendar state. Recheck administrator authority and protected target roles under the account-mutation lock.
+**Consequences:** Existing records become easier to find without silently changing their dates; explicitly selected empty periods remain available for data entry. The account guard reduces privilege-change races but does not establish transactional or row-level authorization across every RPC.
 
 ## Change procedure
 Add a new numbered ADR for material architecture changes; mark superseded decisions with links rather than silently rewriting their history. Update SSOT, tests and deployment runbook accordingly.
