@@ -1,11 +1,35 @@
-# Deployment checklist
-1. Use a company-approved Google Workspace account and private storage. Confirm corporate data policy permits Sheets.
-2. Check out feature/team-workflows for staging. Create a standalone Apps Script project at script.google.com. Enable Apps Script API if using clasp.
-3. Copy the src files into the editor (Code.gs, Index.html, manifest). Alternatively configure local clasp with scriptId and rootDir src; do not commit .clasp.json.
-4. Set ADMIN_EMAIL in Project Settings > Script properties. Run setupWorkspace_ as owner and authorize. For existing data run migrateWorkspace_ instead.
-5. Deploy a test web app executing as owner with access restricted to the organization. Never deploy anonymously. Verify Session.getActiveUser().getEmail() for each intended user; if blank, stop and resolve the identity architecture before entering data.
-6. Add approved accounts through Administration. Test admin, member, viewer and unauthorized identities using separate accounts.
-7. Run acceptance checks in README against synthetic data. Confirm private spreadsheet permissions, backups and restore procedure.
-8. Merge reviewed changes only after tests; create a versioned production deployment. Keep the previous version for rollback.
+# Deployment and release checklist
 
-CI smoke checks do not emulate Google Apps Script services or browser interactions. Deployment requires owner authorization.
+## Staging
+- Work on feature/team-workflows. The GitHub Actions workflow runs backend tests and headless Chromium tests before publishing to the existing staging deployment.
+- Keep the source repository private for corporate use; never commit employee data, credentials, database IDs or local CLASP configuration.
+- Set ADMIN_EMAIL in Apps Script project settings. Run initializeWorkspace from the editor as the configured owner. It is idempotent; never delete DB_ID to upgrade an existing deployment.
+- Keep the web app owner-only until the identity and corporate data policy checks below are passed.
+- Use the /macros/s/.../exec URL, not the Apps Script library documentation link.
+- Record each release commit and Apps Script version for rollback.
+
+## Release acceptance
+Automated browser tests run the actual HTML in Chromium with synthetic RPC responses. They do not authenticate to Google or test live spreadsheet writes. Backend tests simulate Apps Script services.
+
+Verify manually in the authenticated staging deployment:
+1. Overview counts agree with the private database.
+2. Task filtering, creation, editing, comments and milestone closure work.
+3. Bulk assignment, deadline revision and status updates enforce task version checks and audit reasons.
+4. November PMS snapshots, reconciliation differences and organizational KPI totals appear correctly.
+5. Workflow trackers, calendar, timeline and report export work.
+6. Administrator account creation, profile editing, deactivation and audit log work.
+7. Member cannot edit another user's task or manage accounts; Viewer cannot write; unauthorized and inactive accounts are denied.
+8. Test with each intended Google identity, including cross-domain accounts. Never fall back to effective-user identity for authorization. If active email is blank, keep the deployment restricted and resolve authentication architecture.
+9. Confirm desktop and mobile layout, keyboard navigation, error feedback and retry behavior.
+10. Confirm reminder settings remain disabled unless explicitly authorized.
+
+## Backup and recovery
+- Before production rollout, make a private copy of the current database spreadsheet using its owner account. Keep its sharing restricted and record the backup time.
+- Check the copied Tasks, Users, Activity, Import_Log, Subtasks, Comments, Workflow_Meta, PMS_Snapshot, Org_KPI and other operational sheets. Include optional User_Profiles and User_Visits if present.
+- Test restore only in a separate staging project configured with the copied spreadsheet ID. Do not replace the live DB_ID or initialize another live database during testing.
+- To roll back code, select the last known-good Apps Script version in Manage deployments for the existing web app; retain the same URL. Pause automated publishing during rollback to avoid overriding the restored version.
+- A code rollback does not undo database edits. Recover data separately and reconcile writes made after the backup.
+- Do not change access permissions, enable reminders or share the private database without owner approval.
+
+## Production approval
+Before team onboarding confirm corporate authorization for the storage location, authenticated multi-user tests, backup restore drill, completed acceptance checks and owner approval. Project owner, Admin, Member and Viewer are the supported permission levels. Team Lead scoped access is not implemented. Workstream and reporting-line profile fields are informational, not access restrictions. The application is staging until these checks are complete.
