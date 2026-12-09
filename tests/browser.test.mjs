@@ -32,20 +32,20 @@ async function open(browser,role,width=1366){
   window.google={script:{run:rpc(()=>{},()=>{})}};
  }.toString()+')();</script>';
  await page.setContent(html.replace('<script>',mock+'<script>'));
- try{await page.locator('#overviewContent .metric').first().waitFor({timeout:8000});assert.match(await page.locator('#overviewContent .metric').first().innerText(),/Total tasks/);assert.deepEqual(errors,[]);}
+ try{await page.locator('#board .task-row').first().waitFor({timeout:8000});assert.equal(await page.locator('#taskHeading').innerText(),'All tasks');assert.deepEqual(errors,[]);}
  catch(e){throw Error('Dashboard did not initialize: '+e.message+' | JS errors: '+errors.join('; ')+' | visible content: '+(await page.locator('body').innerText()).slice(0,1500));}
  return {page,errors};
 }
 async function visit(page,label){
  const nav=page.locator('#nav');
- async function main(name){if(!(await nav.isVisible()))await page.locator('#navToggle').click();await nav.getByRole('button',{name,exact:true}).click();}
- const primary={'Team Board':'Tasks','Overview':'Overview','My Workspace':'My Workspace','Projects':'Projects','PMS Operations':'PMS Operations','Reports':'Reports','Administration':'Administration'};
+ async function main(name){if(!(await nav.isVisible()))await page.locator('#navToggle').click();if(['Overview','PMS Operations','Reports','Administration'].includes(name)&&!(await nav.locator('#toolsNav').evaluate(n=>n.open)))await nav.locator('#toolsNav summary').click();await nav.getByRole('button',{name,exact:true}).click();}
+ const primary={'Team Board':'All tasks','Overview':'Overview','My Workspace':'My Workspace','Projects':'All projects','PMS Operations':'PMS Operations','Reports':'Reports','Administration':'Administration'};
  if(primary[label]){await main(primary[label]);return;}
  if(['Calendar','Daily commitments'].includes(label)){await main('My Workspace');await page.locator('#workspaceContext').getByRole('button',{name:label,exact:true}).click();return;}
  if(['PMS Review','Organizational KPI','Compliance','New Joiners','KRA Mapping'].includes(label)){await main('PMS Operations');await page.locator('#overviewContent').getByRole('button',{name:label,exact:true}).click();return;}
  if(['Team workload','Management reports'].includes(label)){await main('Reports');await page.locator('#overviewContent').getByRole('button',{name:label,exact:true}).click();return;}
  if(['User Management','Workspace settings','Private data import','Notifications','Audit logs'].includes(label)){await main('Administration');await page.locator('#overviewContent').getByRole('button',{name:label,exact:true}).click();return;}
- await main('Projects');
+ await main('All projects');
  const hub=page.locator('#overviewContent');
  if(label==='Project timeline'){await hub.getByRole('button',{name:'All project timeline',exact:true}).click();return;}
  if(label==='Custom workflows'){await hub.getByRole('button',{name:label,exact:true}).click();return;}
@@ -53,6 +53,7 @@ async function visit(page,label){
  if(['LMS Roadmap','Policies'].includes(label)){await hub.locator('.project-card').filter({has:page.getByRole('button',{name:stream,exact:true})}).getByRole('button',{name:'Workflow details',exact:true}).click();}
  else await hub.getByRole('button',{name:stream,exact:true}).click();
 }
+async function openBoardSetting(page,name){const menu=page.locator('#workspaceContext .board-more');if(!(await menu.evaluate(n=>n.open)))await menu.locator('summary').click();await menu.getByRole('button',{name,exact:true}).click();}
 async function capture(page,name){mkdirSync('test-results/ui',{recursive:true});await page.screenshot({path:'test-results/ui/'+name+'.png',animations:'disabled'});}
 test('admin desktop: dashboard, tasks, filters, drawer, user management and operations',async()=>{
  const browser=await chromium.launch({headless:true});try{const {page,errors}=await open(browser,'Admin');
@@ -197,7 +198,7 @@ test('Viewer cannot edit task or access administration',async()=>{
 
 test('overview avoids redundant operations RPC and admin data readiness links filter open tasks',async()=>{
  const browser=await chromium.launch({headless:true});try{
- const {page,errors}=await open(browser,'Admin');
+ const {page,errors}=await open(browser,'Admin');await visit(page,'Overview');
  assert.match(await page.locator('#overviewContent .attention-summary').innerText(),/8 \/ 10 propagated/);
  assert.equal(await page.evaluate(()=>window.__testCalls.filter(n=>n==='operations').length),0);
  await visit(page,'Team workload');await page.getByText('Data readiness',{exact:true}).waitFor();
@@ -223,7 +224,7 @@ test('admin onboarding review renders private task mapping export',async()=>{
 
 test('seven primary destinations, project grouping and contextual views keep a single project scope',async()=>{
  const browser=await chromium.launch({headless:true});try{const {page,errors}=await open(browser,'Admin');
- assert.equal(await page.locator('#nav [data-page]:visible').count(),7);
+ assert.equal(await page.locator('#nav [data-page]:visible').count(),3);assert.equal(await page.locator('#projectNav button').count(),streams.length);
  await visit(page,'Projects');await page.getByRole('button',{name:'LMS Development',exact:true}).click();
  assert.equal(await page.locator('#taskHeading').innerText(),'LMS Development');
  assert.equal(await page.locator('#board .task-row').count(),1);
@@ -269,7 +270,7 @@ test('project status quick edit enforces server validation and supports owner an
 
 test('project phases, inline priority and reasoned deadline revision are available without leaving board',async()=>{
  const browser=await chromium.launch({headless:true});try{const {page,errors}=await open(browser,'Admin');await visit(page,'Projects');await page.getByRole('button',{name:'LMS Development',exact:true}).click();
- await page.getByRole('button',{name:'Manage phases',exact:true}).click();
+ await openBoardSetting(page,'Manage phases');
  await page.locator('#phaseNames').fill('Planning\nDevelopment\nTesting');await page.locator('#phaseSave').click();
  const phase=page.getByRole('combobox',{name:'Change phase for Synthetic roadmap item',exact:true});await phase.waitFor();await phase.selectOption('Development');await page.waitForFunction(()=>document.querySelector('[aria-label="Change phase for Synthetic roadmap item"]')?.value==='Development');
  assert.match(await page.locator('.board-group-heading').innerText(),/Development/);
@@ -320,11 +321,11 @@ test('subtask details can be assigned from project board and appear in personal 
 test('custom board column creation, inline editing and visibility settings remain project-scoped',async()=>{
  const browser=await chromium.launch({headless:true});try{const {page,errors}=await open(browser,'Admin');
  await visit(page,'Projects');await page.getByRole('button',{name:'LMS Development',exact:true}).click();
- await page.getByRole('button',{name:'Columns',exact:true}).click();
+ await openBoardSetting(page,'Columns');
  await page.locator('#boardColumnName').fill('Assessment result');await page.locator('#boardColumnType').selectOption('Dropdown');await page.locator('#boardColumnOptions').fill('Pending\nPass\nFail');await page.locator('#boardColumnSave').click();
  const field=page.getByRole('combobox',{name:'Assessment result for Synthetic roadmap item',exact:true});await field.waitFor();await field.selectOption('Pass');
  await page.waitForFunction(()=>document.querySelector('[aria-label="Assessment result for Synthetic roadmap item"]')?.value==='Pass'&&!document.querySelector('[aria-label="Assessment result for Synthetic roadmap item"]').disabled);
- await page.getByRole('button',{name:'Columns',exact:true}).click();await page.locator('#boardColumnList').getByRole('checkbox').uncheck();assert.equal(await field.count(),0);
+ await openBoardSetting(page,'Columns');await page.locator('#boardColumnList').getByRole('checkbox').uncheck();assert.equal(await field.count(),0);
  await page.locator('#boardColumnList').getByRole('checkbox').check();assert.equal(await field.inputValue(),'Pass');await page.locator('#boardColumnClose').click();
  await capture(page,'project-custom-columns');
  await visit(page,'Projects');await page.getByRole('button',{name:'General Tasks',exact:true}).click();assert.equal(await page.locator('.custom-column-heading').count(),0);assert.deepEqual(errors,[]);await page.close();
@@ -361,12 +362,30 @@ test('project template picker previews starter tasks and opens the newly created
 test('project rules preview and save stay inside the project with no task mutation',async()=>{
  const browser=await chromium.launch({headless:true});try{const {page,errors}=await open(browser,'Admin');
  await visit(page,'Projects');await page.getByRole('button',{name:'LMS Development',exact:true}).click();
- await page.getByRole('button',{name:'Rules & attention',exact:true}).click();
+ await openBoardSetting(page,'Rules & attention');
  await page.getByText('No rules enabled.',{exact:true}).waitFor();
  await page.getByRole('checkbox',{name:'Overdue tasks',exact:true}).check();
  await page.locator('#rulesPreview').click();await page.locator('#rulesPreviewArea').getByText('Overdue tasks · 1',{exact:true}).waitFor();
  await page.locator('#rulesSave').click();await page.locator('#rulesSave').isEnabled();await page.waitForFunction(()=>window.__testProjectRules?.version==='1');
  await page.locator('#rulesPreviewArea').getByRole('button',{name:'Synthetic roadmap item',exact:true}).click();await page.locator('#editor').waitFor({state:'visible'});await page.locator('#close').click();
  assert.deepEqual(errors,[]);await capture(page,'project-rule-attention');await page.close();
+ }finally{await browser.close();}
+});
+
+test('board-first workspace opens on all tasks grouped by project, one-click project navigation and secondary tools',async()=>{
+ const browser=await chromium.launch({headless:true});try{const {page,errors}=await open(browser,'Admin',1440);
+ assert.equal(await page.locator('#taskHeading').innerText(),'All tasks');assert.equal(await page.locator('#groupBy').inputValue(),'stream');
+ assert.equal(await page.locator('#board .task-row').count(),2);
+ assert.equal(await page.locator('#board .board-group-heading').count(),2);
+ assert.equal(await page.locator('#toolsNav').evaluate(n=>n.open),false);
+ assert.equal(await page.getByRole('combobox',{name:'Change status for Synthetic roadmap item',exact:true}).count(),1);
+ await capture(page,'board-first-all-tasks');
+ await page.locator('#projectNav').getByRole('button',{name:'Open project LMS Development',exact:true}).click();
+ assert.equal(await page.locator('#taskHeading').innerText(),'LMS Development');assert.equal(await page.locator('#board .task-row').count(),1);
+ assert.equal(await page.locator('#workspaceContext .board-more').evaluate(n=>n.open),false);
+ await capture(page,'board-first-project');
+ await page.locator('#nav').getByRole('button',{name:'All tasks',exact:true}).click();
+ assert.equal(await page.locator('#board .task-row').count(),2);
+ assert.deepEqual(errors,[]);await page.close();
  }finally{await browser.close();}
 });
