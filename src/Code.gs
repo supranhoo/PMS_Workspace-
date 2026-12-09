@@ -34,7 +34,7 @@ function saveTask(input){
  if(!['Backlog','Completed','Cancelled'].includes(status)&&((!due&&(!old||old[7]))||(!next&&(!old||old[9]))))throw Error('Due date and next action required');
  if(['Waiting','Blocked'].includes(status)&&!blocker)throw Error('Dependency required');
  if(old&&old[7]!==due&&user.role!=='Admin')throw Error('Only admin can change due date');
- if(old&&tableRows_('Workflow_Meta').some(r=>r[0]===old[0])&&stream!==old[2])throw Error('Cannot change structured workflow type');
+ if(old&&tableRows_('Workflow_Meta').some(r=>r[0]===old[0])&&stream!==old[2])throw Error('Cannot change structured workflow type');if(old&&stream!==old[2]){const phase=projectTaskPhases_().get(old[0]);if(phase?.stream===old[2]&&phase.phase)throw Error('Clear project phase before moving task to another project');}
  if(status==='Completed'&&old&&tableRows_('Subtasks').some(r=>r[1]===old[0]&&r[3]!=='Done'))throw Error('Complete all subtasks first');
  if(old&&old[7]!==due&&!clean_(input.revisionReason,500))throw Error('Due date revision reason required');
  const id=old?old[0]:Utilities.getUuid(), now=new Date().toISOString(),version=old?Number(old[11])+1:1;
