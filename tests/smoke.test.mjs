@@ -284,3 +284,20 @@ test('named board views are private, validated and never mutate tasks',()=>{
  f.as('viewer@example.test');save('Read only view');assert.equal(f.run('listTasks(true).savedViews[0].name'),'Read only view');
  f.as('admin@example.test');assert.equal(f.run('listTasks(true).savedViews[0].id'),id);f.run('deleteBoardView('+JSON.stringify(id)+')');assert.equal(f.run('listTasks(true).savedViews.length'),0);assert.equal(JSON.stringify(f.tables.Tasks),before);
 });
+
+test('project template creation creates isolated backlog records with valid phase, column and prerequisite references',()=>{
+ const f=fixture();f.run('initializeWorkspace()');f.run("saveTeamUser('member@example.test','Member')");
+ f.run("saveTask({title:'Existing task',stream:'General Tasks',owner:'',priority:'Medium',status:'Backlog',due:'',nextAction:''})");
+ const before=JSON.stringify(f.tables.Tasks[1]);const result=f.run("createProjectFromTemplate('Synthetic project','application',true)");
+ assert.equal(result.tasks,5);assert.equal(result.subtasks,10);assert.equal(result.dependencies,4);assert.equal(result.phases,5);assert.equal(result.columns,3);
+ assert.equal(JSON.stringify(f.tables.Tasks[1]),before);const rows=f.tables.Tasks.slice(2),ids=new Set(rows.map(r=>r[0]));assert.equal(ids.size,5);
+ assert.ok(rows.every(r=>r[2]==='Synthetic project'&&r[3]===''&&r[5]==='Backlog'&&r[7]===''));
+ assert.ok(f.tables.Subtasks.slice(1).every(r=>ids.has(r[1])));
+ assert.ok(f.tables.Task_Dependencies.slice(1).every(r=>ids.has(r[0])&&ids.has(r[1])));
+ assert.equal(f.run("listTasks(true).tasks.filter(t=>t.stream==='Synthetic project'&&t.phase).length"),5);
+ assert.equal(f.run("listTasks(true).boardColumns['Synthetic project'].length"),3);
+ const snapshot=JSON.stringify(f.tables);assert.throws(()=>f.run("createProjectFromTemplate('synthetic project','application',true)"),/already exists/);assert.equal(JSON.stringify(f.tables),snapshot);
+ const empty=f.run("createProjectFromTemplate('Synthetic empty','training',false)");assert.equal(empty.tasks,0);assert.equal(empty.phases,5);assert.equal(empty.columns,3);
+ const blank=f.run("createProjectFromTemplate('Synthetic blank','blank',false)");assert.equal(blank.phases,0);
+ f.as('member@example.test');assert.throws(()=>f.run("createProjectFromTemplate('Unauthorized','general',true)"),/Admin only/);assert.throws(()=>f.run('projectTemplateCatalog()'),/Admin only/);
+});
