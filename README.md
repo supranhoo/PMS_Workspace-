@@ -23,3 +23,8 @@ New installations automatically create Subtasks, Comments and Daily_Review sheet
 - Verify HTML-like user text renders as text and spreadsheet formulas are rejected.
 
 No production deployment or runtime validation has been performed.
+
+## Operational dashboards (0.3 draft)
+Run migrateWorkspace_ as owner before deploying. Adds PMS_Snapshot, Org_KPI and Compliance_Log. Admins enter monthly review snapshots and KPI owner counts manually; no external PMS integration is configured. Snapshot comparison uses the latest two recorded dates, not necessarily consecutive days. Compliance checks are generated on access for the current India date; weekly mapping check appears on Mondays. Authorized members can record evidence or blockers; viewers are read-only. No production data is seeded.
+
+Additional acceptance tests (pending): verify snapshot totals and discrepancies, date filtering, integer validation, propagation cannot exceed mapping, daily rollover, Monday check, evidence required, and role restrictions. Validate identity availability in actual deployment before entering internal data.
