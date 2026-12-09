@@ -19,6 +19,7 @@ This is a consolidated decision register reconstructed from implemented source a
 | ADR-012 | Backup and recovery | Accepted, restore drill pending |
 | ADR-013 | Team Lead and record-level access | Proposed, not implemented |
 | ADR-014 | Recorded review period discovery | Accepted; staging verified |
+| ADR-015 | Reauthorize writes under shared lock | Accepted in code; automated tests passed; publication pending |
 
 ## ADR-001 — Apps Script + private Sheets
 **Context:** Small internal workspace with low infrastructure overhead.
@@ -103,6 +104,12 @@ This is a consolidated decision register reconstructed from implemented source a
 **Context:** A new calendar month may have no snapshots while earlier periods contain useful operational data. Sharing one month selection across calendar and PMS views can also change the review period unintentionally.
 **Decision:** Expose recorded PMS months from the server. On first entry, prefer the current period if populated, otherwise select the latest recorded month. Preserve explicit choices and separate calendar state. Recheck administrator authority and protected target roles under the account-mutation lock.
 **Consequences:** Existing records become easier to find without silently changing their dates; explicitly selected empty periods remain available for data entry. The account guard reduces privilege-change races but does not establish transactional or row-level authorization across every RPC.
+
+## ADR-015 — Reauthorize writes under shared lock
+**Context:** A role, owner or eligibility check can become outdated between initial authorization and lock acquisition.
+**Decision:** Retain early checks but reauthorize mutations within the shared script lock, revalidate target eligibility for assignments/attachments and require an authorized owner for new commitments. Existing roles and shared-read behavior remain unchanged.
+**Alternatives:** Rely on initial request authorization or UI restrictions.
+**Consequences:** Reduces stale-privilege writes through application RPCs; does not make Sheets transactional or govern direct spreadsheet edits. See [access control audit](docs/ACCESS_CONTROL.md). Automated tests passed at dbb6ded; staging publication remains pending verification.
 
 ## Change procedure
 Use [agent.md](agent.md) to track open architecture work and handovers. Add a new numbered ADR for material architecture changes; mark superseded decisions with links rather than silently rewriting their history. Update SSOT, tests and deployment runbook accordingly.
