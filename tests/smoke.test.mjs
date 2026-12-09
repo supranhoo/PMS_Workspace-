@@ -355,3 +355,13 @@ test('team lead batch restoration reads account and profile scope once per reque
  assert.equal(f.run('accountReads'),2);assert.equal(f.run('profileReads'),1);
  f.run('accountReads=0;profileReads=0');assert.equal(f.run('listTasks(true).tasks.length'),6);assert.equal(f.run('accountReads'),1);assert.equal(f.run('profileReads'),1);
 });
+
+test('indexed timeline and structured workflow preserve milestone totals and metadata',()=>{
+ const f=fixture();f.run('initializeWorkspace()');
+ f.run("createWorkflow({stream:'New Joiner KRA',title:'Synthetic employee',owner:'admin@example.test',startDate:'2026-12-09',due:'2026-12-15'})");
+ const id=f.tables.Tasks[1][0],sub=f.tables.Subtasks[1][0];
+ f.run('changeSubtask('+[id,sub,'',true].map(JSON.stringify).join(',')+')');
+ const board=f.run('workflowBoard().items[0]'),timeline=f.run('timelineData().items[0]');
+ assert.equal(board.milestones.length,8);assert.equal(board.milestones.filter(x=>x.done).length,1);
+ assert.equal(board.startDate,'2026-12-09');assert.equal(timeline.start,'2026-12-09');assert.equal(timeline.done,1);assert.equal(timeline.total,8);
+});
