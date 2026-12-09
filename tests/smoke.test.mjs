@@ -329,3 +329,17 @@ test('quick creation uses existing validation and batch subtask restoration is s
  assert.throws(()=>f.run("quickCreateTask('General Tasks','Unauthorized','','','Medium')"),/Only admin/);
  f.as('admin@example.test');assert.throws(()=>f.run("quickCreateTask('General Tasks','=1+1','','','Medium')"),/formula/);assert.throws(()=>f.run("quickCreateTask('General Tasks','Invalid','unknown@example.test','','Medium')"),/Invalid task fields/);
 });
+
+test('manual task order persists within a project, rejects cross-project moves and stale revisions',()=>{
+ const f=fixture();f.run('initializeWorkspace()');f.run("saveTeamUser('member@example.test','Member')");
+ const ids=['First','Second','Third'].map(title=>f.run('quickCreateTask('+['General Tasks',title,'','','Medium'].map(JSON.stringify).join(',')+')').id);
+ const other=f.run("quickCreateTask('LMS Development','Other','','','Medium')").id;
+ const move=(id,target,before,version)=>f.run('moveBoardTask('+[id,target,before,version].map(JSON.stringify).join(',')+')');
+ const snapshot=JSON.stringify(f.tables.Tasks);
+ assert.throws(()=>move(ids[0],other,true,'0'),/same project/);
+ assert.equal(move(ids[2],ids[0],true,'0').version,'1');
+ assert.equal(f.run("listTasks(true).tasks.filter(t=>t.stream==='General Tasks').sort((a,b)=>a.manualRank-b.manualRank)[0].title"),'Third');
+ assert.throws(()=>move(ids[0],ids[1],false,'0'),/Board order changed/);
+ f.as('member@example.test');assert.throws(()=>move(ids[0],ids[1],false,'1'),/Admin only/);
+ f.as('admin@example.test');assert.equal(move(ids[0],ids[1],false,'1').version,'2');assert.equal(JSON.stringify(f.tables.Tasks),snapshot);
+});
