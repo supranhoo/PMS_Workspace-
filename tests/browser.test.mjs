@@ -50,7 +50,7 @@ async function visit(page,label){
  if(label==='Project timeline'){await hub.getByRole('button',{name:'All project timeline',exact:true}).click();return;}
  if(label==='Custom workflows'){await hub.getByRole('button',{name:label,exact:true}).click();return;}
  const stream=label==='LMS Roadmap'?'LMS Development':label==='Policies'?'Policy Management':label;
- if(['LMS Roadmap','Policies'].includes(label)){await hub.locator('.project-card').filter({has:hub.getByRole('button',{name:stream,exact:true})}).getByRole('button',{name:'Workflow details',exact:true}).click();}
+ if(['LMS Roadmap','Policies'].includes(label)){await hub.locator('.project-card').filter({has:page.getByRole('button',{name:stream,exact:true})}).getByRole('button',{name:'Workflow details',exact:true}).click();}
  else await hub.getByRole('button',{name:stream,exact:true}).click();
 }
 async function capture(page,name){mkdirSync('test-results/ui',{recursive:true});await page.screenshot({path:'test-results/ui/'+name+'.png',animations:'disabled'});}
