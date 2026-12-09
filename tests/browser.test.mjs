@@ -12,9 +12,13 @@ async function open(browser,role,width=1366){
  const payload={user,users:[user.email],streams,statuses,tasks};
  const ops={user,date:'2026-12-09',stages:['KRA Set','Approved'],snapshots:[{date:'0000-00-02',counts:[10,2],total:13}],org:[{owner:'Synthetic owner',mapped:10,propagated:8}],checks:[{name:'Synthetic check',status:'Pending',evidence:'',actor:''}]};
  const api={listTasks:payload,operations:ops,workflowBoard:{user,users:payload.users,templates:{'LMS Development':['Review']},items:tasks.map(t=>({...t,milestones:[],reference:'',department:''}))},userDirectory:{actor:user.email,owner:user.email,users:[{...user,open:1,completed:0,lastVisit:''}],pendingOwners:[]},adminProfiles:{profiles:[],streams},rolePolicy:{roles:['Owner','Admin','Member','Viewer'],permissions:[['View workspace',true,true,true,true]]},adminAuditLog:[],taskDetails:{subtasks:[],comments:[]},taskAttachments:[]};
- const mock=`<script>const mockData=${JSON.stringify(api)};window.google={script:{run:{withSuccessHandler(ok){return {withFailureHandler(fail){return new Proxy({}, {get(_,name){return (...args)=>setTimeout(()=>Object.hasOwn(mockData,name)?ok(structuredClone(mockData[name])):fail({message:'Unexpected test RPC '+name}),0)}})}}}}}};</script>`;
+ const mock='<script>window.__testResponses='+JSON.stringify(api)+';('+function(){
+  function rpc(ok,fail){return new Proxy({}, {get(target,name){if(name==='withSuccessHandler')return handler=>rpc(handler,fail);if(name==='withFailureHandler')return handler=>rpc(ok,handler);return (...args)=>setTimeout(()=>{if(Object.hasOwn(window.__testResponses,name)){ok(structuredClone(window.__testResponses[name]));}else{fail({message:'Unexpected test RPC '+name});}},0);}});}
+  window.google={script:{run:rpc(()=>{},()=>{})}};
+ }.toString()+')();</script>';
  await page.setContent(html.replace('<script>',mock+'<script>'));
- await page.getByText('Total tasks',{exact:true}).waitFor();
+ try{await page.locator('#overviewContent .metric').first().waitFor({timeout:8000});assert.match(await page.locator('#overviewContent .metric').first().innerText(),/Total tasks/);assert.deepEqual(errors,[]);}
+ catch(e){throw Error('Dashboard did not initialize: '+e.message+' | JS errors: '+errors.join('; ')+' | visible content: '+(await page.locator('body').innerText()).slice(0,1500));}
  return {page,errors};
 }
 test('admin desktop: dashboard, tasks, filters, drawer, user management and operations',async()=>{
