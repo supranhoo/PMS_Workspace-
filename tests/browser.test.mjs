@@ -13,6 +13,7 @@ async function open(browser,role,width=1366){
  const ops={user,date:'2026-12-09',availableMonths:['2026-11'],stages:['KRA Set','Approved'],snapshots:[{date:'0000-00-02',counts:[10,2],total:13}],org:[{owner:'Synthetic owner',mapped:10,propagated:8}],checks:[{name:'Synthetic check',status:'Pending',evidence:'',actor:''}]};
  const api={listTasks:payload,operations:ops,workflowBoard:{user,users:payload.users,templates:{'LMS Development':['Review']},items:tasks.map(t=>({...t,milestones:[],reference:'',department:''}))},userDirectory:{actor:user.email,owner:user.email,users:[{...user,open:1,completed:0,lastVisit:''}],pendingOwners:[]},adminProfiles:{profiles:[],streams},rolePolicy:{roles:['Owner','Admin','Member','Viewer'],permissions:[['View workspace',true,true,true,true]]},adminAuditLog:[],taskDetails:{subtasks:[],comments:[]},taskAttachments:[]};
  Object.assign(api,{
+  onboardingReadiness:{date:'2026-12-09',accounts:[{email:user.email,role,profileReady:false,manager:'',lastVisit:''}],groups:[{stream:'LMS Development',open:1,unassigned:1,unverified:0,missingDue:0,overdue:0}],pending:[],tasks:tasks.map(t=>({...t,ownerVerified:!!t.owner}))},
   commitments:{date:'2026-12-09',items:[{id:'c1',taskId:'synthetic-b',owner:user.email,description:'Synthetic commitment',status:'Open'}]},
   timelineData:{today:'2026-12-09',items:tasks.map(t=>({...t,start:'2026-12-01',startBasis:'Planned',done:0,total:2}))},
   workloadReport:{date:'2026-12-09',rows:[{owner:user.email,open:1,dueToday:0,overdue:0,blocked:0,completed:0}],...(role==='Admin'?{quality:{total:2,open:2,unassigned:1,unverified:0,missingDue:0,missingNext:0,duplicateGroups:0,duplicateRecords:0,candidates:[]}}:{})},
@@ -194,6 +195,18 @@ test('overview avoids redundant operations RPC and admin data readiness links fi
  assert.equal(await page.locator('#attentionFilter').inputValue(),'unassigned');
  assert.equal(await page.locator('.task-row').count(),1);
  await visit(page,'Overview');assert.equal(await page.evaluate(()=>window.__testCalls.filter(n=>n==='operations').length),0);
+ assert.deepEqual(errors,[]);await page.close();
+ }finally{await browser.close();}
+});
+
+test('admin onboarding review renders private task mapping export',async()=>{
+ const browser=await chromium.launch({headless:true});try{const {page,errors}=await open(browser,'Admin');
+ await visit(page,'User Management');await page.getByText('Team onboarding readiness',{exact:true}).waitFor();
+ await page.getByText('Workstream assignment review',{exact:true}).waitFor();
+ const button=page.getByRole('button',{name:'Export task mapping CSV',exact:true});
+ const [download]=await Promise.all([page.waitForEvent('download'),button.click()]);
+ assert.match(download.suggestedFilename(),/^pms-task-ownership-review-/);
+ const csv=readFileSync(await download.path(),'utf8');assert.match(csv,/proposed_google_login/);assert.match(csv,/synthetic-a/);
  assert.deepEqual(errors,[]);await page.close();
  }finally{await browser.close();}
 });
