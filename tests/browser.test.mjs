@@ -12,6 +12,20 @@ async function open(browser,role,width=1366){
  const payload={user,users:[user.email],streams,statuses,tasks:role==='Team Lead'?tasks.filter(t=>t.owner===user.email):tasks};
  const ops={user,date:'2026-12-09',availableMonths:['2026-11'],stages:['KRA Set','Approved'],snapshots:[{date:'0000-00-02',counts:[10,2],total:13}],org:[{owner:'Synthetic owner',mapped:10,propagated:8}],checks:[{name:'Synthetic check',status:'Pending',evidence:'',actor:''}]};
  const api={listTasks:payload,operations:ops,workflowBoard:{user,users:payload.users,templates:{'LMS Development':['Review']},items:tasks.map(t=>({...t,milestones:[],reference:'',department:''}))},userDirectory:{actor:user.email,owner:user.email,users:[{...user,open:1,completed:0,lastVisit:''}],pendingOwners:[]},adminProfiles:{profiles:[],streams},rolePolicy:{roles:['Owner','Admin','Member','Viewer'],permissions:[['View workspace',true,true,true,true]]},adminAuditLog:[],taskDetails:{subtasks:[],comments:[]},taskAttachments:[]};
+ Object.assign(api,{
+  commitments:{date:'2026-12-09',items:[{id:'c1',taskId:'synthetic-b',owner:user.email,description:'Synthetic commitment',status:'Open'}]},
+  timelineData:{today:'2026-12-09',items:tasks.map(t=>({...t,start:'2026-12-01',startBasis:'Planned',done:0,total:2}))},
+  workloadReport:{date:'2026-12-09',rows:[{owner:user.email,open:1,dueToday:0,overdue:0,blocked:0,completed:0}]},
+  managementReport:{from:'2026-12-01',to:'2026-12-09',today:'2026-12-09',rows:[{owner:user.email,open:1,overdue:0,due:1,onTime:0,unknownClosure:0,commitments:1,commitDone:0,age0to7:0,age8to15:1,age16to30:0,age31plus:0,unknownAge:0}]},
+  workspaceConfig:{streams,templates:{'LMS Development':['Review'],'New Joiner KRA':['Map'],'KRA Mapping':['Review'],'Policy Management':['Approve']}},
+  notificationSettings:{enabled:false,escalationDays:3,escalationEmail:'',recipients:[]},
+  dailyReview:{date:'2026-12-09',tasks:[],decisions:[]},
+  taskHistory:[],
+  changeSubtask:{subtasks:[{id:'s1',title:'Synthetic milestone',done:true}],comments:[]},
+  addComment:{subtasks:[],comments:[{author:user.email,date:'2026-12-09',text:'Synthetic old task comment'}]},
+  saveCompliance:ops
+ });
+ api.workflowBoard.templates=api.workspaceConfig.templates;
  const mock='<script>window.__testResponses='+JSON.stringify(api)+';('+function(){
   function rpc(ok,fail){return new Proxy({}, {get(target,name){if(name==='withSuccessHandler')return handler=>rpc(handler,fail);if(name==='withFailureHandler')return handler=>rpc(ok,handler);return (...args)=>setTimeout(()=>{if(Object.hasOwn(window.__testResponses,name)){const response=structuredClone(window.__testResponses[name]);if(name==='operations'&&args[0]!=='2026-11')response.snapshots=[];ok(response);}else{fail({message:'Unexpected test RPC '+name});}},window.__testDelay||0);}});}
   window.google={script:{run:rpc(()=>{},()=>{})}};
@@ -117,6 +131,55 @@ test('refresh preserves current operational content until the new response arriv
  await page.waitForFunction(()=>document.querySelector('#opsBody').getAttribute('aria-busy')==='false');
  assert.equal(await page.locator('#opsBody').innerText(),before);
  await capture(page,'pms-review-1440');
+ assert.deepEqual(errors,[]);await page.close();
+ }finally{await browser.close();}
+});
+
+test('all navigation destinations render for administrator at desktop and mobile widths',async()=>{
+ const browser=await chromium.launch({headless:true});try{
+ const routes=[
+ ['Overview','#overviewContent .metric'],['My Workspace','#board .task-row'],['Team Board','#board .task-row'],
+ ['Calendar','.calendar-grid'],['Daily commitments','#opsBody article'],
+ ['PMS Review','#opsBody .metric'],['New Joiners','#opsBody .metric'],['KRA Mapping','#opsBody .metric'],['Organizational KPI','#opsBody .metric'],['Compliance','#opsBody article'],
+ ['PMS Application','#board .empty'],['Recruitment CRM','#board .empty'],['LMS Roadmap','#opsBody .worktable'],['Policies','#opsBody .metric'],['Project timeline','.timeline-grid'],['Custom workflows','#opsBody select'],
+ ['Team workload','#opsBody table'],['Management reports','#opsBody .metric'],['User Management','#opsBody .worktable'],['Workspace settings','#opsBody form'],['Private data import','#opsBody textarea'],['Notifications','#opsBody form'],['Audit logs','#opsBody .empty']];
+ for(const width of [1440,390]){
+  const {page,errors}=await open(browser,'Admin',width);await page.evaluate(()=>{window.__testDelay=40});
+  for(const [name,selector] of routes){
+   await visit(page,name);await page.locator(selector).first().waitFor({timeout:5000});
+   await page.waitForFunction(()=>document.querySelector('#operationsPage').hidden||document.querySelector('#opsBody').getAttribute('aria-busy')!=='true');
+   const active=page.locator('main:not([hidden])');assert.equal(await active.count(),1);
+   assert.equal(await active.evaluate(n=>n.scrollWidth<=n.clientWidth+2),true,name+' overflows '+width);
+   assert.deepEqual(errors,[],name+' JavaScript error');
+   await capture(page,'audit-'+width+'-'+name.toLowerCase().replace(/[^a-z0-9]+/g,'-'));
+  }await page.close();
+ }
+ }finally{await browser.close();}
+});
+test('late task comment response cannot overwrite another task drawer',async()=>{
+ const browser=await chromium.launch({headless:true});try{
+ const {page,errors}=await open(browser,'Admin');await visit(page,'Team Board');
+ await page.getByRole('button',{name:'Synthetic roadmap item',exact:true}).click();
+ await page.locator('#attachmentList').getByText('No linked documents.').waitFor();
+ await page.evaluate(()=>window.__testDelay=600);
+ await page.locator('#commentText').fill('Synthetic comment');await page.locator('#commentAdd').click();
+ await page.locator('#close').click();await page.getByRole('button',{name:'Synthetic assigned item',exact:true}).click();
+ await page.locator('#commentText').fill('Unsaved comment for second task');
+ await page.waitForTimeout(800);
+ assert.equal(await page.locator('#commentText').inputValue(),'Unsaved comment for second task');
+ assert.equal(await page.locator('#comments').getByText('Synthetic old task comment').count(),0);
+ assert.deepEqual(errors,[]);await page.close();
+ }finally{await browser.close();}
+});
+test('Viewer cannot edit task or access administration',async()=>{
+ const browser=await chromium.launch({headless:true});try{
+ const {page,errors}=await open(browser,'Viewer');await visit(page,'Team Board');
+ assert.equal(await page.locator('#add').isVisible(),false);
+ assert.equal(await page.locator('[data-page="users"]').evaluate(n=>n.hidden),true);
+ await page.getByRole('button',{name:'Synthetic assigned item',exact:true}).click();
+ assert.equal(await page.locator('#save').isVisible(),false);
+ assert.equal(await page.locator('#form [name="title"]').isDisabled(),true);
+ assert.equal(await page.locator('#commentAdd').isDisabled(),true);
  assert.deepEqual(errors,[]);await page.close();
  }finally{await browser.close();}
 });
