@@ -192,3 +192,26 @@ test('onboarding review reports only open tasks and never grants access or chang
  assert.equal(d.accounts.filter(a=>a.profileReady).length,1);assert.equal(JSON.stringify(f.tables),before);
  f.as('member@example.test');assert.throws(()=>f.run('onboardingReadiness()'),/Admin only/);
 });
+
+test('custom project phases are opt-in, ordered, scoped and audited with optimistic task version',()=>{
+ const f=fixture();f.run('initializeWorkspace()');f.run("saveTeamUser('member@example.test','Member')");
+ f.run("saveTask({title:'Synthetic phase task',stream:'General Tasks',owner:'member@example.test',priority:'Medium',status:'To Do',due:'2026-12-10',nextAction:'Review'})");
+ const id=f.tables.Tasks[1][0];assert.equal(f.run('listTasks(true).tasks[0].phase'),'');
+ assert.equal(f.tables.Project_Phases,undefined);
+ f.run("saveProjectPhases('General Tasks',['Plan','Execute','Close'])");
+ assert.throws(()=>f.run("saveProjectPhases('General Tasks',['Plan','plan'])"),/unique/);
+ assert.throws(()=>f.run("setTaskPhase('"+id+"','1','Other')"),/does not belong/);
+ f.run("setTaskPhase('"+id+"','1','Execute')");
+ assert.equal(f.run('listTasks(true).tasks[0].phase'),'Execute');assert.equal(f.tables.Tasks[1][11],'2');
+ assert.throws(()=>f.run("setTaskPhase('"+id+"','1','Plan')"),/Task changed/);
+ assert.throws(()=>f.run("saveProjectPhases('General Tasks',['Plan'])"),/Move tasks out/);
+ f.as('member@example.test');assert.throws(()=>f.run("saveProjectPhases('General Tasks',['Plan'])"),/Admin only/);assert.throws(()=>f.run("setTaskPhase('"+id+"','2','Plan')"),/Admin only/);
+ f.as('admin@example.test');f.run("setTaskPhase('"+id+"','2','')");f.run("saveProjectPhases('General Tasks',['Plan'])");assert.equal(f.run('listTasks(true).tasks[0].phase'),'');
+});
+test('quick task edits reuse role, version and due date revision safeguards',()=>{
+ const f=fixture();f.run('initializeWorkspace()');f.run("saveTeamUser('member@example.test','Member')");
+ f.run("saveTask({title:'Synthetic quick edit',stream:'General Tasks',owner:'member@example.test',priority:'Medium',status:'To Do',due:'2026-12-10',nextAction:'Review'})");
+ const id=f.tables.Tasks[1][0];const edit=(ver,field,value,reason='')=>f.run('quickTaskEdit('+[id,ver,field,value,reason].map(JSON.stringify).join(',')+')');
+ f.as('member@example.test');edit('1','priority','High');assert.equal(f.tables.Tasks[1][4],'High');assert.throws(()=>edit('2','owner',''),/Admin only/);assert.throws(()=>edit('2','due','2026-12-15','Reason'),/Admin only/);
+ f.as('admin@example.test');assert.throws(()=>edit('2','due','2026-12-15'),/revision reason/);edit('2','due','2026-12-15','Approved extension');assert.equal(f.tables.Tasks[1][6],'2026-12-10');assert.equal(f.tables.Tasks[1][7],'2026-12-15');assert.throws(()=>edit('2','priority','Low'),/Task changed/);assert.throws(()=>edit('3','stream','LMS Development'),/Invalid editable field/);
+});
