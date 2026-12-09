@@ -16,9 +16,9 @@ function db_(){return SpreadsheetApp.openById(PropertiesService.getScriptPropert
 function users_(){return db_().getSheetByName('Users').getDataRange().getDisplayValues().slice(1).filter(r=>r[0]).map(r=>({email:r[0].trim().toLowerCase(),role:r[1]}));}
 function auth_(){const email=Session.getActiveUser().getEmail().trim().toLowerCase();const u=email&&users_().find(x=>x.email===email);if(!u||!['Admin','Member','Viewer'].includes(u.role))throw Error('Access denied');return u;}
 function doGet(){auth_();return HtmlService.createHtmlOutputFromFile('Index').setTitle('PMS Workspace');}
-function listTasks(){const user=auth_();const rows=db_().getSheetByName('Tasks').getDataRange().getDisplayValues().slice(1);return {user,users:users_().map(u=>u.email),streams:STREAMS,statuses:STATUSES,tasks:rows.filter(r=>r[0]).map(r=>Object.fromEntries(HEAD.map((h,i)=>[h,r[i]])))};}
+function listTasks(){const user=auth_();const rows=db_().getSheetByName('Tasks').getDataRange().getDisplayValues().slice(1);return {user,users:users_().filter(u=>['Admin','Member'].includes(u.role)).map(u=>u.email),streams:STREAMS,statuses:STATUSES,tasks:rows.filter(r=>r[0]).map(r=>Object.fromEntries(HEAD.map((h,i)=>[h,r[i]])))};}
 function clean_(v,max){const s=String(v||'').trim();if(s.length>max)throw Error('Field too long');if(/^[=+\-@]/.test(s))throw Error('Text cannot start with a formula character');return s;}
-function date_(v){const s=String(v||'');if(s&&!/^\d{4}-\d{2}-\d{2}$/.test(s))throw Error('Invalid date');return s;}
+function date_(v){const s=String(v||'');if(s&&(!/^\d{4}-\d{2}-\d{2}$/.test(s)||!Number.isFinite(Date.parse(s+'T00:00:00Z'))||new Date(s+'T00:00:00Z').toISOString().slice(0,10)!==s))throw Error('Invalid date');return s;}
 function saveTask(input){
  const user=auth_();if(user.role==='Viewer')throw Error('Read only');
  const lock=LockService.getScriptLock();lock.waitLock(10000);
@@ -34,11 +34,14 @@ function saveTask(input){
  if(!['Backlog','Completed','Cancelled'].includes(status)&&(!due||!next))throw Error('Due date and next action required');
  if(['Waiting','Blocked'].includes(status)&&!blocker)throw Error('Dependency required');
  if(old&&old[7]!==due&&user.role!=='Admin')throw Error('Only admin can change due date');
- if(old&&status==='Completed'&&tableRows_('Subtasks').some(r=>r[1]===old[0]&&r[3]!=='Done'))throw Error('Complete all subtasks first');
+ if(old&&tableRows_('Workflow_Meta').some(r=>r[0]===old[0])&&stream!==old[2])throw Error('Cannot change structured workflow type');
+ if(status==='Completed'&&old&&tableRows_('Subtasks').some(r=>r[1]===old[0]&&r[3]!=='Done'))throw Error('Complete all subtasks first');
+ if(old&&old[7]!==due&&!clean_(input.revisionReason,500))throw Error('Due date revision reason required');
  const id=old?old[0]:Utilities.getUuid(), now=new Date().toISOString(),version=old?Number(old[11])+1:1;
  const row=[id,title,stream,owner,priority,status,old?old[6]||due:due,due,blocker,next,now,String(version)];
+ const revisionReason=clean_(input.revisionReason,500);
  const target=sheet.getRange(old?idx+1:sheet.getLastRow()+1,1,1,HEAD.length);target.setNumberFormat('@').setValues([row]);
- db.getSheetByName('Activity').appendRow([now,user.email,id,old?'Updated':'Created',JSON.stringify({before:old,after:row})]);
+ db.getSheetByName('Activity').appendRow([now,user.email,id,old?'Updated':'Created',JSON.stringify({before:old,after:row,revisionReason})]);
  return {id};
  }finally{lock.releaseLock();}
 }
@@ -64,7 +67,7 @@ function integer_(v){if(v===''||v===null||v===undefined||!Number.isSafeInteger(N
 function admin_(){const u=auth_();if(u.role!=='Admin')throw Error('Admin only');return u;}
 function today_(){return Utilities.formatDate(new Date(),'Asia/Kolkata','yyyy-MM-dd');}
 function upsert_(name,match,row){const l=LockService.getScriptLock();l.waitLock(10000);try{const i=tableRows_(name).findIndex(match);if(i<0)appendText_(name,row);else db_().getSheetByName(name).getRange(i+2,1,1,row.length).setNumberFormat('@').setValues([row]);}finally{l.releaseLock();}}
-function operations(month){const u=auth_();if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))throw Error('Invalid month');const date=today_();const checks=DAILY_CHECKS.concat(Utilities.formatDate(new Date(),'Asia/Kolkata','u')==='1'?['Org KPI Data Owner Mapping – weekly']:[]);return {user:u,date,stages:PMS_STAGES,snapshots:tableRows_('PMS_Snapshot').filter(r=>r[0]===month).sort((a,b)=>b[1].localeCompare(a[1])).slice(0,2).map(r=>({date:r[1],counts:JSON.parse(r[2]),total:Number(r[3])})),org:tableRows_('Org_KPI').map(r=>({owner:r[0],mapped:Number(r[1]),propagated:Number(r[2])})),checks:checks.map(n=>{const r=tableRows_('Compliance_Log').find(r=>r[0]===date&&r[1]===n);return {name:n,status:r?r[2]:'Pending',evidence:r?r[3]:'',actor:r?r[4]:''};})};}
+function operations(month){const u=auth_();if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))throw Error('Invalid month');const date=today_();const logs=tableRows_('Compliance_Log');const checks=DAILY_CHECKS.concat(Utilities.formatDate(new Date(),'Asia/Kolkata','u')==='1'?['Org KPI Data Owner Mapping – weekly']:[]);return {user:u,date,stages:PMS_STAGES,snapshots:tableRows_('PMS_Snapshot').filter(r=>r[0]===month).sort((a,b)=>b[1].localeCompare(a[1])).slice(0,2).map(r=>({date:r[1],counts:JSON.parse(r[2]),total:Number(r[3])})),org:tableRows_('Org_KPI').map(r=>({owner:r[0],mapped:Number(r[1]),propagated:Number(r[2])})),checks:checks.map(n=>{const r=logs.find(r=>r[0]===date&&r[1]===n);return {name:n,status:r?r[2]:'Pending',evidence:r?r[3]:'',actor:r?r[4]:''};})};}
 function saveSnapshot(month,date,counts,total){const u=admin_();if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||!date||date_(date)!==date||date>today_()||!Array.isArray(counts)||counts.length!==PMS_STAGES.length)throw Error('Invalid snapshot');const row=[month,date,JSON.stringify(counts.map(integer_)),String(integer_(total)),u.email,new Date().toISOString()];upsert_('PMS_Snapshot',r=>r[0]===month&&r[1]===date,row);return operations(month);}
 function saveOrgKpi(month,owner,mapped,propagated){const u=admin_();owner=clean_(owner,200);mapped=integer_(mapped);propagated=integer_(propagated);if(!owner||propagated>mapped)throw Error('Invalid owner or counts');upsert_('Org_KPI',r=>r[0].toLowerCase()===owner.toLowerCase(),[owner,String(mapped),String(propagated),u.email,new Date().toISOString()]);return operations(month);}
 function saveCompliance(month,name,status,evidence){const u=auth_();if(u.role==='Viewer')throw Error('Read only');const d=operations(month);if(!d.checks.some(c=>c.name===name)||!['Pending','Done','Blocked'].includes(status))throw Error('Invalid check');evidence=clean_(evidence,1000);if(status!=='Pending'&&!evidence)throw Error('Evidence or blocker required');upsert_('Compliance_Log',r=>r[0]===d.date&&r[1]===name,[d.date,name,status,evidence,u.email,new Date().toISOString()]);return operations(month);}
@@ -75,10 +78,10 @@ const WORKFLOW_TEMPLATES={
  'Policy Management':['Prepare draft','HR Head review','Division Head review','Management approval','Finalize policy','Publish on HRMS','Employee communication and training'],
  'LMS Development':['Requirement definition','Design and acceptance criteria','Development','Functional testing','User acceptance','Production release and verification']
 };
-function workflowBoard(){const d=listTasks(),subs=tableRows_('Subtasks'),meta=tableRows_('Workflow_Meta');return {user:d.user,users:users_().filter(x=>x.role!=='Viewer').map(x=>x.email),templates:WORKFLOW_TEMPLATES,items:d.tasks.filter(t=>Object.hasOwn(WORKFLOW_TEMPLATES,t.stream)).map(t=>{const m=meta.find(r=>r[0]===t.id),s=subs.filter(r=>r[1]===t.id);return {...t,reference:m?m[1]:'',department:m?m[2]:'',startDate:m?m[3]:'',milestones:s.map(r=>({id:r[0],title:r[2],done:r[3]==='Done'}))};})};}
+function workflowBoard(){const d=listTasks(),subs=tableRows_('Subtasks'),meta=tableRows_('Workflow_Meta');return {user:d.user,users:users_().filter(x=>x.role!=='Viewer').map(x=>x.email),templates:WORKFLOW_TEMPLATES,items:d.tasks.filter(t=>Object.prototype.hasOwnProperty.call(WORKFLOW_TEMPLATES,t.stream)).map(t=>{const m=meta.find(r=>r[0]===t.id),s=subs.filter(r=>r[1]===t.id);return {...t,reference:m?m[1]:'',department:m?m[2]:'',startDate:m?m[3]:'',milestones:s.map(r=>({id:r[0],title:r[2],done:r[3]==='Done'}))};})};}
 function createWorkflow(input){
  const u=admin_(),stream=String(input.stream),title=clean_(input.title,200),owner=String(input.owner).toLowerCase(),due=date_(input.due),start=date_(input.startDate),reference=clean_(input.reference,150),department=clean_(input.department,150);
- if(!Object.hasOwn(WORKFLOW_TEMPLATES,stream)||!title||!due||!start||due<start||!users_().some(x=>x.email===owner&&x.role!=='Viewer'))throw Error('Invalid workflow fields');
+ if(!Object.prototype.hasOwnProperty.call(WORKFLOW_TEMPLATES,stream)||!title||!due||!start||due<start||!users_().some(x=>x.email===owner&&x.role!=='Viewer'))throw Error('Invalid workflow fields');
  const l=LockService.getScriptLock();l.waitLock(10000);
  try{const id=Utilities.getUuid(),now=new Date().toISOString(),steps=WORKFLOW_TEMPLATES[stream];
  appendText_('Tasks',[id,title,stream,owner,'Medium','To Do',due,due,'',steps[0],now,'1']);
