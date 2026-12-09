@@ -167,3 +167,18 @@ test('Team Lead sees and edits only self and active direct reports',()=>{
 });
 
 test('staging manifest retains owner-only web app entry point',()=>{const manifest=JSON.parse(readFileSync(new URL('../src/appsscript.json',import.meta.url),'utf8'));assert.deepEqual(manifest.webapp,{access:'MYSELF',executeAs:'USER_DEPLOYING'});});
+
+test('data readiness is read-only, counts open exceptions, and flags exact duplicate candidates for admins only',()=>{
+ const f=fixture();f.run('initializeWorkspace()');f.run("saveTeamUser('member@example.test','Member')");
+ for(const title of ['Synthetic duplicate',' synthetic  duplicate '])f.run("saveTask("+JSON.stringify({title,stream:'General Tasks',owner:'',priority:'Medium',status:'Backlog',due:'',nextAction:''})+")");
+ const snapshot=JSON.stringify(f.tables),q=f.run('workloadReport().quality');
+ assert.equal(q.open,2);assert.equal(q.unassigned,2);assert.equal(q.missingDue,2);assert.equal(q.missingNext,2);assert.equal(q.duplicateGroups,1);assert.equal(q.duplicateRecords,2);
+ assert.equal(JSON.stringify(f.tables),snapshot);
+ f.as('member@example.test');assert.equal(f.run('workloadReport().quality'),undefined);
+});
+test('overview summary is optional and cannot expose global KPI data to a Team Lead',()=>{
+ const f=fixture();f.run('initializeWorkspace()');f.run("saveOrgKpi('2026-12','Synthetic owner',10,7)");
+ assert.equal(f.run('listTasks().orgSummary'),undefined);
+ assert.equal(f.run('listTasks(true).orgSummary.mapped'),10);assert.equal(f.run('listTasks(true).orgSummary.propagated'),7);
+ f.run("saveTeamUser('lead@example.test','Team Lead')");f.as('lead@example.test');assert.equal(f.run('listTasks(true).orgSummary'),undefined);
+});
