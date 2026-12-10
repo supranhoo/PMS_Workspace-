@@ -401,3 +401,23 @@ test('synthetic database snapshot can be restored into a separate fixture withou
  assert.equal(source.run('listTasks(true).tasks.length'),1);
  assert.equal(JSON.stringify(source.tables),before);
 });
+
+test('user identities preserve employee details, photo and protected roles',()=>{
+ const f=fixture();f.run('initializeWorkspace()');
+ const photo='data:image/jpeg;base64,/9j/2Q==';
+ const save=(email,role,identity)=>f.run('saveTeamUser('+[email,role,identity].map(JSON.stringify).join(',')+')');
+ save('member@example.test','Member',{name:'Synthetic Member',photo});
+ f.run("saveUserProfile({email:'member@example.test',name:'Synthetic Member',employeeCode:'E1',designation:'Analyst',manager:'admin@example.test',workstreams:['General Tasks']})");
+ assert.equal(f.run("userDirectory().users.find(u=>u.email==='member@example.test').photo"),photo);
+ save('member@example.test','Member',{name:'Updated Member'});
+ const p=f.run("adminProfiles().profiles.find(u=>u.email==='member@example.test')");
+ assert.equal(p.name,'Updated Member');assert.equal(p.employeeCode,'E1');assert.equal(p.manager,'admin@example.test');assert.equal(p.photo,photo);
+ assert.equal(f.run("listTasks(true).userNames['member@example.test']"),'Updated Member');
+ const before=JSON.stringify(f.tables);
+ assert.throws(()=>save('invalid@example.test','Member',{name:'Invalid',photo:'https://example.test/photo.jpg'}),/JPEG/);assert.equal(JSON.stringify(f.tables),before);
+ save('admin@example.test','Admin',{name:'Workspace Owner',photo});
+ assert.equal(f.run('listTasks(true).user.name'),'Workspace Owner');assert.equal(f.run('listTasks(true).user.photo'),photo);
+ save('member@example.test','Member',{name:'Updated Member',photo:''});assert.equal(f.run("userDirectory().users.find(u=>u.email==='member@example.test').photo"),'');
+ save('lead@example.test','Team Lead',{name:'Synthetic Lead'});
+ f.as('lead@example.test');assert.equal(f.run("listTasks(true).userNames['member@example.test']"),undefined);assert.equal(f.run('listTasks(true).user.name'),'Synthetic Lead');assert.throws(()=>save('lead@example.test','Admin',{name:'Not permitted'}),/Admin only/);
+});
