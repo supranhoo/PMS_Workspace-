@@ -483,3 +483,17 @@ test('board checkbox submits subtask revision and rejects stale state without ch
  assert.equal(await check.isChecked(),true);assert.deepEqual(errors,[]);await page.close();
  }finally{await browser.close();}
 });
+
+test('admin performance evidence measures actual board RPC and render locally without extra calls',async()=>{
+ const browser=await chromium.launch({headless:true});try{const {page,errors}=await open(browser,'Admin',1440);
+ await page.locator('#refresh').click();await page.waitForFunction(()=>!document.querySelector('#refresh').disabled);
+ const samples=await page.evaluate(()=>boardLoadSamples.slice());
+ assert.equal(samples.length,2);assert.equal(samples[0].kind,'Initial board');assert.equal(samples[1].kind,'Refresh');
+ assert.ok(samples.every(s=>s.tasks===2&&s.rpcMs>=0&&s.renderMs>=0&&s.totalMs>=0));
+ await visit(page,'User Management');
+ await page.getByText('Board performance evidence (this session)',{exact:true}).click();
+ await page.getByText(/Refresh median:/).waitFor();
+ assert.equal(await page.getByText('Initial board',{exact:true}).count(),1);
+ assert.deepEqual(errors,[]);await page.close();
+ }finally{await browser.close();}
+});
