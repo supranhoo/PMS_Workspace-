@@ -1,5 +1,5 @@
 # Agent handover — PMS Workspace
-Last updated: 2026-12-09 | Release: v2.0 staging | Time zone: Asia/Kolkata
+Last updated: 2026-12-10 | Release: v2.0 staging | Time zone: Asia/Kolkata
 
 ## 1. Read this first
 This is the living development journal, active backlog and restart point for any coding agent working on this repository. You must be able to resume from Git alone, without relying on previous chat history. It is not the product specification or the runtime HR database.
@@ -30,7 +30,7 @@ Read in this order:
 
 The baseline is the latest verified application commit, not necessarily current HEAD after documentation edits. Recheck before working. Automated browser tests run the actual HTML with synthetic RPC responses; they do not authenticate to Google or validate live writes. A successful CLASP publish does not prove live application acceptance.
 
-**Active implementation task:** P0-002 authorization regression audit — DONE for source/automated staging scope (27 backend + 2 browser passed, matching-code publication verified). P0-001 detailed Team Lead scope proposal is documented; owner decision pending. See [access control audit](docs/ACCESS_CONTROL.md). Resume with P0-001 authorization design and P0-002 regression audit below; do not create a Team Lead role until the scope contract is approved and tested. Independently actionable safety/test improvements can proceed without expanding user access. The next implementation should not duplicate already completed modules.
+**Active implementation task:** P0-009 — restore latest staging release gate and reconcile documentation (2026-12-10, ChatGPT). Source moved substantially beyond the December 9 handover: 115 additional commits at the time of repair, including Team Lead and project-board features. Do not reimplement them. At starting commit 6985ec8, 47 backend tests passed, 32/33 Chromium tests passed; publication was blocked by the project-column picker browser failure. Fix b4122ae adds explicit accessible names for the picker. Matching-code CI [48497857680](https://github.com/supranhoo/PMS_Workspace-/actions/runs/48497857680) and staging [48497857529](https://github.com/supranhoo/PMS_Workspace-/actions/runs/48497857529) are pending verification. The baseline table above remains the older documented baseline, not a statement that intervening commits were never deployed.
 
 ## 3. Where to work
 | Path | Responsibility |
@@ -75,8 +75,9 @@ Priority: P0 = production/safety gate; P1 = approved redesign completion or qual
 
 | ID | Priority | Work item | Status | Dependency / next action |
 |---|---|---|---|---|
-| P0-001 | P0 | Team Lead scoped permission contract | AWAITING_APPROVAL | RPC inventory and proposed direct-report scope in docs/ACCESS_CONTROL.md. Confirm Member/Viewer visibility, commitment transfers, historical records and deadline approval before adding role. |
-| P0-003 | P0 | Team Lead implementation | BLOCKED | P0-002 baseline complete; depends on P0-001 approved contract. Implement central backend policy and all dependent endpoints, then UI. |
+| P0-001 | P0 | Team Lead scope confirmation | AWAITING_APPROVAL | Later source implements a conservative direct-report scope. Confirm Member/Viewer shared reads, delegated creation/assignment/deadline approvals, commitment transfers and historical visibility before expanding permissions. |
+| P0-003 | P0 | Team Lead implementation / verification | READY_FOR_TEST | Already implemented in later source: own + active direct-report Member/Lead tasks, scoped edits, no create/reassign/deadline changes, global PMS blocked. Do not duplicate. Verify matching release, then authenticated UAT. |
+| P0-009 | P0 | Restore staging gate and reconcile handover | IN_PROGRESS | b4122ae fixes accessible picker name; verify CI and deployment. Reconcile SSOT/ADR/README with actual later source and user guide, preserving old decision history. |
 | P0-004 | P0 | Authenticated multi-user access validation | BLOCKED | Owner-controlled test Google accounts and approved staging access required. Confirm active identity, including cross-domain where intended. |
 | P0-005 | P0 | Live functional acceptance | BLOCKED | Authenticated access and safe test data; follow deployment runbook, record evidence without HR data. |
 | P0-006 | P0 | Isolated database restore drill | OPEN | Owner approval for isolated test project/copy; compare schema and records, test writes only against isolated copy. Never change live DB_ID. |
@@ -157,7 +158,13 @@ Copy and fill only factual information; keep the newest entry first and archive 
     Next exact action:
     SSOT / ADR / README transfer status:
 
-### Latest session checkpoint — 2026-12-09 (v2.1 authorization audit)
+### Latest session checkpoint — 2026-12-10 (release recovery)
+- Start 6985ec883eaa6b7cfcc46978022a4fe6c6e8ff29. CI 48483241753: backend 47/47, browser 32/33; failed test `direct add subtask and column controls are discoverable from the main board` timed out at the picker select label. Staging 48483241664 failed; no bypass.
+- Fix b4122ae: explicit accessible label on project selector and dialog. No changes to data, roles, project schemas, CI gates or credentials.
+- Current source includes Team Lead, board-first project groups, phases, dependencies, assignable/versioned subtasks, custom columns, saved personal views, project templates, advisory rules, manual ordering, profile photos, scoped refresh and onboarding/performance tools. docs/USER-GUIDE-AND-UAT.md and docs/DEPLOYMENT.md describe newer behavior; SSOT/ADR/README still have outdated December 9 scope assertions. Reconcile after reading exact source and matching CI. Existing Member/Viewer shared read remains; Team Lead is not allowed to create/assign/change deadlines. No claim of approved expanded delegation.
+- Next action: inspect run 48497857680 and 48497857529. If failure, inspect job log and fix root cause, rerun full tests; otherwise transfer verified changes to SSOT and close release recovery. Live multi-user, isolated recovery and production approval remain open.
+
+### Prior session checkpoint — 2026-12-09 (v2.1 authorization audit)
 - Task: P0-002; starting SHA 527b69cb; backend b8eb026; tests dbb6ded; audit doc 2d742a0.
 - Implemented locked reauthorization and target eligibility checks; existing roles unchanged. New commitments require eligible owner. No live data edits or access changes.
 - Verified CI: [48268655289](https://github.com/supranhoo/PMS_Workspace-/actions/runs/48268655289), 27 backend tests and two browser scenarios passed. The test commit's deploy was superseded; matching-code staging [48268832228](https://github.com/supranhoo/PMS_Workspace-/actions/runs/48268832228) completed successfully at 2d742a0.
