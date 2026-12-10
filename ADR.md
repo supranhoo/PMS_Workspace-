@@ -17,7 +17,7 @@ This is a consolidated decision register reconstructed from implemented source a
 | ADR-010 | Reporting semantics and data provenance | Accepted |
 | ADR-011 | Optional reminders and private document references | Accepted |
 | ADR-012 | Backup and recovery | Accepted, restore drill pending |
-| ADR-013 | Team Lead and record-level access | Proposed, not implemented |
+| ADR-013 | Team Lead and record-level access | Original proposal; partial implementation documented in ADR-016 |
 | ADR-014 | Recorded review period discovery | Accepted; staging verified |
 | ADR-015 | Reauthorize writes under shared lock | Accepted; staging verified |
 
@@ -110,6 +110,12 @@ This is a consolidated decision register reconstructed from implemented source a
 **Decision:** Retain early checks but reauthorize mutations within the shared script lock, revalidate target eligibility for assignments/attachments and require an authorized owner for new commitments. Existing roles and shared-read behavior remain unchanged.
 **Alternatives:** Rely on initial request authorization or UI restrictions.
 **Consequences:** Reduces stale-privilege writes through application RPCs; does not make Sheets transactional or govern direct spreadsheet edits. See [access control audit](docs/ACCESS_CONTROL.md). Automated tests passed at dbb6ded; matching-code staging publication succeeded at 2d742a0 (run 48268832228).
+
+## ADR-016 — Scoped Team Lead and board-first project extensions
+**Status:** Current implementation verified in staging at b4122ae on 2026-12-10 (47 backend and 33 browser tests; runs 48497857680 / 48497857529). Records the existing source implementation, not retrospective owner approval for broader delegation.
+**Context:** Project-centric work and reporting-line access were added after ADR-013.
+**Decision:** Team Lead reads own and active direct-report Member/Lead parent tasks and edits scoped tasks. Creation, assignment, deadline revisions, project transfer and global PMS/admin operations remain restricted. Members/Viewers retain shared task reads. Separately assigned subtasks allow authorized work without exposing a restricted parent title/ID. Project phases, prerequisites, typed columns, personal views, advisory rules and manual order are stored in optional linked tables; base Tasks remains the shared register. Board-first navigation and scope-aware refresh preserve usability without bypassing server checks. Manifest fixes staging to owner-only (MYSELF, USER_DEPLOYING).
+**Consequences:** Existing roles/data remain compatible; scoped Team Lead does not create full workspace-wide confidentiality. Further delegation, Member/Viewer visibility, commitment transfers and deadline approvals require a defined policy and regression tests. Optional tables, version checks and nontransactional Sheets writes require recovery/scale validation. Live authenticated acceptance is separate. See SSOT and docs/USER-GUIDE-AND-UAT.md.
 
 ## Change procedure
 Use [agent.md](agent.md) to track open architecture work and handovers. Add a new numbered ADR for material architecture changes; mark superseded decisions with links rather than silently rewriting their history. Update SSOT, tests and deployment runbook accordingly.
