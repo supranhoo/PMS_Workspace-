@@ -321,7 +321,8 @@ test('subtask details can be assigned from project board and appear in personal 
 test('custom board column creation, inline editing and visibility settings remain project-scoped',async()=>{
  const browser=await chromium.launch({headless:true});try{const {page,errors}=await open(browser,'Admin');
  await visit(page,'Projects');await page.getByRole('button',{name:'LMS Development',exact:true}).click();
- await openBoardSetting(page,'Columns');
+ await page.getByRole('button',{name:'Add column to LMS Development',exact:true}).click();
+ assert.equal(await page.locator('#boardColumnName').evaluate(n=>document.activeElement===n),true);
  await page.locator('#boardColumnName').fill('Assessment result');await page.locator('#boardColumnType').selectOption('Dropdown');await page.locator('#boardColumnOptions').fill('Pending\nPass\nFail');await page.locator('#boardColumnSave').click();
  const field=page.getByRole('combobox',{name:'Assessment result for Synthetic roadmap item',exact:true});await field.waitFor();await field.selectOption('Pass');
  await page.waitForFunction(()=>document.querySelector('[aria-label="Assessment result for Synthetic roadmap item"]')?.value==='Pass'&&!document.querySelector('[aria-label="Assessment result for Synthetic roadmap item"]').disabled);
@@ -553,5 +554,24 @@ test('modern user management keeps create and edit in a dialog without moving di
  assert.equal(await page.getByRole('dialog',{name:'User details',exact:true}).count(),0);
  const after=await page.locator('.user-person-cell').first().boundingBox();assert.ok(Math.abs(before.y-after.y)<=2);
  await capture(page,'modern-user-management');assert.deepEqual(errors,[]);await page.close();
+ }finally{await browser.close();}
+});
+
+test('direct add subtask and column controls are discoverable from the main board',async()=>{
+ const browser=await chromium.launch({headless:true});try{const {page,errors}=await open(browser,'Admin',1440);
+ await page.getByRole('button',{name:'Add subtask to Synthetic roadmap item',exact:true}).click();
+ const input=page.getByRole('textbox',{name:'New subtask for Synthetic roadmap item',exact:true});await input.waitFor();
+ assert.equal(await input.evaluate(n=>document.activeElement===n),true);
+ await input.fill('Synthetic milestone');await input.press('Enter');
+ await page.getByRole('checkbox',{name:'Synthetic milestone',exact:true}).waitFor();
+ await page.locator('#workspaceContext').getByRole('button',{name:'+ Column',exact:true}).click();
+ const picker=page.locator('.column-project-picker');await picker.getByLabel('Project board',{exact:true}).selectOption('LMS Development');await picker.getByRole('button',{name:'Continue',exact:true}).click();
+ await page.locator('#boardColumnsDialog').waitFor({state:'visible'});
+ await page.locator('#boardColumnName').fill('Review date');await page.locator('#boardColumnType').selectOption('Date');await page.locator('#boardColumnSave').click();
+ await page.locator('.custom-column-heading').getByText('Review date',{exact:true}).waitFor();
+ assert.equal(await page.locator('#taskHeading').innerText(),'LMS Development');
+ assert.equal(await page.locator('.project-subtask-row td').evaluate(n=>n.colSpan),await page.locator('#board thead th').count());
+ await capture(page,'project-direct-add-controls');assert.deepEqual(errors,[]);await page.close();
+ const viewer=await open(browser,'Viewer',1440);assert.equal(await viewer.page.locator('.row-add-subtask').count(),0);assert.equal(await viewer.page.locator('.board-add-column').count(),0);await viewer.page.close();
  }finally{await browser.close();}
 });
