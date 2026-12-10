@@ -479,7 +479,7 @@ test('board checkbox submits subtask revision and rejects stale state without ch
  await page.waitForFunction(()=>window.__testResponses.taskDetails.subtasks[0].version==='4');
  await page.waitForFunction(()=>!document.querySelector('.project-subtask-row input[type=checkbox]').disabled);
  await page.evaluate(()=>{window.__testResponses.taskDetails.subtasks[0].version='5'});
- await check.uncheck();await page.locator('.project-subtask-row').getByText('Subtask changed; refresh',{exact:true}).waitFor();
+ await check.click();await page.locator('.project-subtask-row').getByText('Subtask changed; refresh',{exact:true}).waitFor();
  assert.equal(await check.isChecked(),true);assert.deepEqual(errors,[]);await page.close();
  }finally{await browser.close();}
 });
