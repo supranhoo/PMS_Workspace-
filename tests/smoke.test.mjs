@@ -380,3 +380,24 @@ test('project transfer and subtask checkbox concurrency preserve owner and curre
  assert.equal(toggle(false,'1').subtasks[0].version,'2');
  assert.equal(f.tables.Tasks[1][2],'General Tasks');
 });
+
+test('synthetic database snapshot can be restored into a separate fixture without changing source records',()=>{
+ const source=fixture();source.run('initializeWorkspace()');source.run("saveTeamUser('member@example.test','Member')");
+ const id=source.run("quickCreateTask('General Tasks','Synthetic backup record','member@example.test','','Medium')").id;
+ source.run('changeSubtask('+[id,'','Synthetic backup step',false].map(JSON.stringify).join(',')+')');
+ const sub=source.tables.Subtasks[1][0];
+ source.run('changeSubtask('+[id,sub,'',true,'0'].map(JSON.stringify).join(',')+')');
+ source.run('addBoardColumn("General Tasks",{name:"Evidence",type:"Text",options:[]})');
+ const before=JSON.stringify(source.tables);
+ const restored=fixture();restored.run('initializeWorkspace()');
+ for(const [name,rows] of Object.entries(JSON.parse(before)))restored.tables[name]=rows;
+ restored.run('for(let i=0;i<100;i++)Utilities.getUuid()');
+ assert.equal(restored.run('listTasks(true).tasks.length'),1);
+ assert.equal(restored.run('taskDetails('+JSON.stringify(id)+').subtasks[0].done'),true);
+ assert.equal(restored.run("listTasks(true).boardColumns['General Tasks'][0].name"),'Evidence');
+ restored.as('member@example.test');assert.throws(()=>restored.run("quickCreateTask('General Tasks','Unauthorized','','','Medium')"),/Only admin/);
+ restored.as('admin@example.test');const newId=restored.run("quickCreateTask('General Tasks','Synthetic recovery write','','','Medium')").id;
+ assert.notEqual(newId,id);assert.equal(restored.run('listTasks(true).tasks.length'),2);
+ assert.equal(source.run('listTasks(true).tasks.length'),1);
+ assert.equal(JSON.stringify(source.tables),before);
+});
