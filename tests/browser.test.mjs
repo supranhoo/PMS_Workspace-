@@ -522,3 +522,36 @@ test('user management supports name and photo upload, editing and removal withou
  assert.deepEqual(errors,[]);await capture(page,'user-management-profile-photo');await page.close();
  }finally{await browser.close();}
 });
+
+test('unchanged board refresh preserves the original rows, scroll position and inline drafts',async()=>{
+ const browser=await chromium.launch({headless:true});try{const {page,errors}=await open(browser,'Admin',1440);
+ await page.evaluate(()=>{window.__testDelay=120;const d=window.__testResponses.listTasks;const t=d.tasks[0];for(let i=0;i<55;i++)d.tasks.push({...t,id:'jitter-'+i,title:'Synthetic stability '+String(i).padStart(2,'0'),due:'2027-01-31'});document.querySelector('#refresh').click()});
+ await page.waitForFunction(()=>document.querySelectorAll('#board .task-row').length===57&&!document.querySelector('#refresh').disabled);
+ await page.evaluate(()=>{const main=document.querySelector('#taskPage');main.scrollTop=900;window.__stableRow=document.querySelector('[data-board-task-id="jitter-10"]');window.__stableTop=main.scrollTop;document.querySelector('#refresh').click()});
+ await page.waitForFunction(()=>!document.querySelector('#refresh').disabled);
+ assert.equal(await page.evaluate(()=>window.__stableRow===document.querySelector('[data-board-task-id="jitter-10"]')),true);
+ assert.equal(await page.evaluate(()=>Math.abs(document.querySelector('#taskPage').scrollTop-window.__stableTop)<=2),true);
+ await page.evaluate(()=>{const main=document.querySelector('#taskPage');const bounds=main.getBoundingClientRect();const row=[...document.querySelectorAll('#board .task-row')].find(n=>n.getBoundingClientRect().bottom>bounds.top&&n.getBoundingClientRect().top<bounds.bottom);window.__anchorId=row.dataset.boardTaskId;window.__anchorOffset=row.getBoundingClientRect().top-bounds.top;window.__testResponses.listTasks.tasks[0].title='Synthetic changed item';document.querySelector('#refresh').click()});
+ await page.waitForFunction(()=>!document.querySelector('#refresh').disabled);
+ assert.equal(await page.evaluate(()=>{const row=[...document.querySelectorAll('[data-board-task-id]')].find(n=>n.dataset.boardTaskId===window.__anchorId);return Math.abs(row.getBoundingClientRect().top-document.querySelector('#taskPage').getBoundingClientRect().top-window.__anchorOffset)<=2}),true);
+ await page.evaluate(()=>{document.querySelector('#taskPage').scrollTop=0});
+ await page.getByRole('button',{name:'Add task to LMS Development',exact:true}).click();
+ const input=page.getByRole('textbox',{name:'New task title for LMS Development',exact:true});await input.fill('Unsaved inline draft');
+ await page.evaluate(()=>document.querySelector('#refresh').click());await page.waitForFunction(()=>!document.querySelector('#refresh').disabled);
+ assert.equal(await input.inputValue(),'Unsaved inline draft');
+ assert.deepEqual(errors,[]);await capture(page,'modern-board-stable-refresh');await page.close();
+ }finally{await browser.close();}
+});
+test('modern user management keeps create and edit in a dialog without moving directory content',async()=>{
+ const browser=await chromium.launch({headless:true});try{const {page,errors}=await open(browser,'Admin',1440);
+ await visit(page,'User Management');await page.getByRole('button',{name:'+ New user',exact:true}).waitFor();
+ const before=await page.locator('.user-person-cell').first().boundingBox();
+ await page.getByRole('button',{name:'+ New user',exact:true}).click();
+ await page.getByRole('dialog',{name:'User details',exact:true}).waitFor();
+ assert.equal(await page.getByRole('dialog',{name:'User details',exact:true}).getByLabel('Full name',{exact:true}).inputValue(),'');
+ await page.getByRole('button',{name:'Cancel',exact:true}).click();
+ assert.equal(await page.getByRole('dialog',{name:'User details',exact:true}).count(),0);
+ const after=await page.locator('.user-person-cell').first().boundingBox();assert.ok(Math.abs(before.y-after.y)<=2);
+ await capture(page,'modern-user-management');assert.deepEqual(errors,[]);await page.close();
+ }finally{await browser.close();}
+});
