@@ -53,3 +53,13 @@ Use synthetic acceptance records in an isolated test environment. Do not alter b
 Run a short session covering the main board, filters, quick creation, editing, subtasks and daily review. Demonstrate administrator functions separately. Record defects and repeat acceptance tests after fixes. Keep owner-only staging access until corporate approval and Google identity verification are complete. Refer to DEPLOYMENT.md for rollback and recovery.
 
 Automated tests simulate backend services and browser RPC responses. Passing them does not prove actual corporate Google sign-in, live spreadsheet performance, full recovery or production acceptance.
+
+
+## Collect authenticated board performance evidence
+Open the staging board in your approved Google account, refresh the board five times, then navigate to Workspace tools → Administration → User Management → Board performance evidence (this session). Expand the section and record the refresh median, slowest observation and accessible task count. The local observations measure the existing task-list RPC and synchronous UI update, not full-page navigation, browser paint, write latency or Google authentication. They are not uploaded or persisted, and disappear when the page is reloaded. Use the isolated recovery app for synthetic write timing; do not benchmark writes on real business tasks.
+
+## Final sign-off
+- Keep the staging deployment owner-only until authorized corporate account testing is arranged.
+- Use the private task mapping CSV from User Management for proposed ownership and deadlines. Review imported source identities against the approved roster; do not assume a source email is an approved Google login.
+- Confirm the role and direct manager for each account before applying changes.
+- Record actual authenticated UAT and isolated application recovery evidence. Synthetic automated tests and matching backup spreadsheets do not replace these checks.
