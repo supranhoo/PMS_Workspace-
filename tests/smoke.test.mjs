@@ -40,7 +40,7 @@ test('initialize, migrate and persist synthetic task lifecycle',()=>{
  assert.throws(()=>f.run("saveTask({title:'Unauthorized'})"),/Only admin/);
  f.run("changeSubtask('"+id+"','','Review evidence',false)");
  assert.throws(()=>f.run("moveTask('"+id+"','1','Completed')"),/Complete all subtasks/);
- f.run("changeSubtask('"+id+"','"+f.tables.Subtasks[1][0]+"','',true)");
+ f.run("changeSubtask('"+id+"','"+f.tables.Subtasks[1][0]+"','',true,'0')");
  f.run("moveTask('"+id+"','1','Completed')");
  assert.equal(f.tables.Tasks[1][5],'Completed');
  assert.throws(()=>f.run("moveTask('"+id+"','1','In Progress')"),/Task changed/);
@@ -306,7 +306,7 @@ test('project advisory rules match current conditions, preserve scope and never 
  const f=fixture();f.run('initializeWorkspace()');f.run("saveTeamUser('lead@example.test','Team Lead')");f.run("saveTeamUser('member@example.test','Member')");
  const tasks=[['Due soon','2026-12-11','To Do','lead@example.test',''],['Overdue','2026-12-08','Blocked','lead@example.test','Pending approval'],['Done predecessor','2026-12-09','Completed','member@example.test',''],['Ready successor','2026-12-12','To Do','lead@example.test',''],['Undated','', 'Backlog','lead@example.test','']];
  for(const [title,due,status,owner,blocker] of tasks)f.run('saveTask('+JSON.stringify({title,stream:'General Tasks',owner,due,priority:'Medium',status,blocker,nextAction:'Review'})+')');
- const [a,b,p,s]=f.tables.Tasks.slice(1).map(r=>r[0]);f.run('changeSubtask('+[a,'','Review evidence',false].map(JSON.stringify).join(',')+')');const sub=f.tables.Subtasks[1][0];f.run('changeSubtask('+[a,sub,'',true].map(JSON.stringify).join(',')+')');f.run('setTaskDependencies('+[s,'1',[p]].map(JSON.stringify).join(',')+')');
+ const [a,b,p,s]=f.tables.Tasks.slice(1).map(r=>r[0]);f.run('changeSubtask('+[a,'','Review evidence',false].map(JSON.stringify).join(',')+')');const sub=f.tables.Subtasks[1][0];f.run('changeSubtask('+[a,sub,'',true,'0'].map(JSON.stringify).join(',')+')');f.run('setTaskDependencies('+[s,'1',[p]].map(JSON.stringify).join(',')+')');
  assert.equal(f.run("projectRules('General Tasks').version"),'0');
  const config={dueSoon:true,dueDays:3,overdue:true,blocked:true,subtasksReady:true,prerequisitesReady:true,closureReady:true};
  const saved=f.run('saveProjectRules('+['General Tasks','0',config].map(JSON.stringify).join(',')+')');assert.equal(saved.version,'1');
@@ -360,8 +360,23 @@ test('indexed timeline and structured workflow preserve milestone totals and met
  const f=fixture();f.run('initializeWorkspace()');
  f.run("createWorkflow({stream:'New Joiner KRA',title:'Synthetic employee',owner:'admin@example.test',startDate:'2026-12-09',due:'2026-12-15'})");
  const id=f.tables.Tasks[1][0],sub=f.tables.Subtasks[1][0];
- f.run('changeSubtask('+[id,sub,'',true].map(JSON.stringify).join(',')+')');
+ f.run('changeSubtask('+[id,sub,'',true,'0'].map(JSON.stringify).join(',')+')');
  const board=f.run('workflowBoard().items[0]'),timeline=f.run('timelineData().items[0]');
  assert.equal(board.milestones.length,8);assert.equal(board.milestones.filter(x=>x.done).length,1);
  assert.equal(board.startDate,'2026-12-09');assert.equal(timeline.start,'2026-12-09');assert.equal(timeline.done,1);assert.equal(timeline.total,8);
+});
+
+test('project transfer and subtask checkbox concurrency preserve owner and current state',()=>{
+ const f=fixture();f.run('initializeWorkspace()');f.run("saveTeamUser('member@example.test','Member')");
+ const id=f.run("quickCreateTask('General Tasks','Synthetic transfer','member@example.test','','Medium')").id;
+ f.run('changeSubtask('+[id,'','Synthetic step',false].map(JSON.stringify).join(',')+')');const sub=f.tables.Subtasks[1][0];
+ f.as('member@example.test');
+ assert.throws(()=>f.run('saveTask('+JSON.stringify({id,version:'1',title:'Synthetic transfer',stream:'LMS Development',owner:'member@example.test',priority:'Medium',status:'Backlog',due:'',blocker:'',nextAction:''})+')'),/Only admin can transfer/);
+ const toggle=(done,v)=>f.run('changeSubtask('+[id,sub,'',done,v].map(JSON.stringify).join(',')+')');
+ assert.equal(toggle(true,'0').subtasks[0].version,'1');
+ assert.throws(()=>toggle(false,'0'),/Subtask changed/);
+ assert.equal(f.tables.Subtasks[1][3],'Done');
+ assert.throws(()=>f.run('changeSubtask('+[id,sub,'',false].map(JSON.stringify).join(',')+')'),/Subtask changed/);
+ assert.equal(toggle(false,'1').subtasks[0].version,'2');
+ assert.equal(f.tables.Tasks[1][2],'General Tasks');
 });
