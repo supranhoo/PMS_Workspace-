@@ -2,7 +2,7 @@
 
 Internal PMS team task, workflow and operations management application built on Google Apps Script V8 and private Google Sheets.
 
-**Release:** v2.0 staging (2026-12-09). Baseline 2d742a0 passed 27 backend/integration tests, two synthetic Chromium scenarios, and [staging publication](https://github.com/supranhoo/PMS_Workspace-/actions/runs/48268832228). This is not production approval. Live multi-user authentication and end-to-end acceptance are pending.
+**Release:** v2.x staging (2026-12-10). Baseline b4122ae passed 47 backend/integration tests, 33 synthetic Chromium scenarios, and [staging publication](https://github.com/supranhoo/PMS_Workspace-/actions/runs/48497857529). This is not production approval. Live multi-user authentication and end-to-end acceptance are pending.
 
 ## Documentation
 | Document | Purpose |
@@ -12,11 +12,13 @@ Internal PMS team task, workflow and operations management application built on 
 | [SSOT](SSOT.md) | Current functional specification, role rules, data dictionary, formulas, release status and boundaries |
 | [Access control audit](docs/ACCESS_CONTROL.md) | RPC inventory, permission hardening and proposed Team Lead scope |
 | [ADR](ADR.md) | Architecture decisions, alternatives, consequences and proposed changes |
+| [User guide and UAT](docs/USER-GUIDE-AND-UAT.md) | Board usage, role guidance and live acceptance checklist |
 | [Deployment and recovery](docs/DEPLOYMENT.md) | Environment setup, release procedure, acceptance, backup and rollback |
 | [Staging PR #1](https://github.com/supranhoo/PMS_Workspace-/pull/1) | Development and review history |
 | [CI and deployment](https://github.com/supranhoo/PMS_Workspace-/actions) | Automated test and publication evidence |
 
 ## Features
+- Board-first All Tasks landing, inline creation and subtasks, project phases, prerequisites, typed custom columns, saved views, project templates, manual ordering, advisory attention rules and user profile photos.
 - Management Overview, My Workspace, Team Board with sortable list, filters, pagination, Kanban and task drawer.
 - Assignment, milestones, discussion, private document links, audit history, bulk status/deadline/owner updates.
 - Daily review, commitments, calendar and project timeline.
@@ -26,7 +28,7 @@ Internal PMS team task, workflow and operations management application built on 
 - Admin user directory, profile and reporting hierarchy, role reference, last app visit, audit logs, private CSV import and optional reminders.
 
 ## Architecture
-Browser HTML/CSS/JavaScript -> google.script.run -> Apps Script -> private Google Sheets. GitHub contains code, documentation and synthetic tests, not the runtime database. Google account identity plus a server-enforced allowlist controls access. Active roles are Admin, Member and Viewer; the project owner is a protected Admin. All active roles can read shared team records. Reporting lines/workstreams are informational; Team Lead scoped permissions are not implemented.
+Browser HTML/CSS/JavaScript -> google.script.run -> Apps Script -> private Google Sheets. GitHub contains code, documentation and synthetic tests, not the runtime database. Google account identity plus a server-enforced allowlist controls access. Active roles are Admin, Team Lead, Member and Viewer; the project owner is a protected Admin. Team Lead has own/direct-report task access and scoped editing; Admin alone creates, assigns and revises deadlines. Member and Viewer retain shared reads. Workstreams are informational; reporting manager determines Team Lead scope.
 
 ## Repository layout
 - src/Code.gs — server authorization, task and operations services, Sheets schema and migrations.
@@ -64,10 +66,10 @@ On Linux CI, install Chromium OS dependencies with npx playwright install --with
 - Complete live task, workflow, reporting, operations and admin acceptance; mobile, accessibility and performance review.
 - Backup copy and key-table verification completed; isolated restore drill pending.
 - Confirm corporate storage approval, private repository/secret governance and owner production signoff.
-- Team Lead scope, row-level read controls, external PMS integration, binary upload and native XLSX/PDF exports are not implemented.
+- Broader Team Lead delegation and full Member/Viewer record-level confidentiality remain unresolved. External PMS integration, general binary document upload and native XLSX/PDF exports are not implemented.
 
 ## Current maintenance update
-The v2.1 authorization-hardening patch and expanded regression suite passed 27 backend and two Chromium tests ([CI evidence](https://github.com/supranhoo/PMS_Workspace-/actions/runs/48268655289)); matching-code staging publication succeeded. Team Lead design is proposed, not enabled.
+The v2.1 authorization-hardening patch and expanded regression suite passed 27 backend and two Chromium tests ([CI evidence](https://github.com/supranhoo/PMS_Workspace-/actions/runs/48268655289)); matching-code staging publication succeeded. That was the prior release; scoped Team Lead editing is now implemented and verified in the newer staging baseline. Broader delegated permissions are not enabled.
 
 The verified baseline includes recorded-month discovery, independent calendar/review selection and locked administrator rechecks. Use agent.md for the next task, current blockers and newer verification evidence.
 
