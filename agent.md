@@ -1,5 +1,5 @@
 # Agent handover — PMS Workspace
-Last updated: 2026-12-10 | Release: v2.0 staging | Time zone: Asia/Kolkata
+Last updated: 2026-12-10 | Release: v2.x staging | Time zone: Asia/Kolkata
 
 ## 1. Read this first
 This is the living development journal, active backlog and restart point for any coding agent working on this repository. You must be able to resume from Git alone, without relying on previous chat history. It is not the product specification or the runtime HR database.
@@ -19,18 +19,18 @@ Read in this order:
 | Active branch | feature/team-workflows |
 | Review | [Draft PR #1](https://github.com/supranhoo/PMS_Workspace-/pull/1); not a production release |
 | Stack | Google Apps Script V8, vanilla HTML/CSS/JS, private Google Sheets, CLASP, GitHub Actions |
-| Latest verified application baseline | 2d742a04c31e13d6a58570c29bd69d4fe4510824 (2026-12-09) |
-| Automated backend/integration tests | 27 passed, 0 failed |
-| Automated desktop/mobile Chromium scenarios | 2 passed, 0 failed |
-| CI evidence | [Checks 48268832042](https://github.com/supranhoo/PMS_Workspace-/actions/runs/48268832042) |
-| Deployment evidence | [Staging 48268832228](https://github.com/supranhoo/PMS_Workspace-/actions/runs/48268832228), successful publish step |
+| Latest verified application baseline | b4122ae8dae4ef0f33fe7e97de5c3fb18f6bf610 (2026-12-10) |
+| Automated backend/integration tests | 47 passed, 0 failed |
+| Automated desktop/mobile Chromium scenarios | 33 passed, 0 failed |
+| CI evidence | [Checks 48497857680](https://github.com/supranhoo/PMS_Workspace-/actions/runs/48497857680) |
+| Deployment evidence | [Staging 48497857529](https://github.com/supranhoo/PMS_Workspace-/actions/runs/48497857529), successful publish step |
 | Live authenticated acceptance | Not verified |
 | Data recovery | Private backup created and owner-only access confirmed; key table values matched; isolated restore drill pending |
 | Production release | Not approved |
 
 The baseline is the latest verified application commit, not necessarily current HEAD after documentation edits. Recheck before working. Automated browser tests run the actual HTML with synthetic RPC responses; they do not authenticate to Google or validate live writes. A successful CLASP publish does not prove live application acceptance.
 
-**Active implementation task:** P0-009 — restore latest staging release gate and reconcile documentation (2026-12-10, ChatGPT). Source moved substantially beyond the December 9 handover: 115 additional commits at the time of repair, including Team Lead and project-board features. Do not reimplement them. At starting commit 6985ec8, 47 backend tests passed, 32/33 Chromium tests passed; publication was blocked by the project-column picker browser failure. Fix b4122ae adds explicit accessible names for the picker. Matching-code CI [48497857680](https://github.com/supranhoo/PMS_Workspace-/actions/runs/48497857680) and staging [48497857529](https://github.com/supranhoo/PMS_Workspace-/actions/runs/48497857529) are pending verification. The baseline table above remains the older documented baseline, not a statement that intervening commits were never deployed.
+**Active implementation task:** P0-009 release recovery and documentation reconciliation — DONE for staging scope. Fix b4122ae passed 47 backend and 33 Chromium scenarios; publication succeeded. Current board and Team Lead functionality transferred to SSOT section 10, ADR-016 and README. Next: authenticated UAT, privacy/scope confirmation and isolated restore drill; do not duplicate existing board or role functionality.
 
 ## 3. Where to work
 | Path | Responsibility |
@@ -48,7 +48,7 @@ The baseline is the latest verified application commit, not necessarily current 
 
 Core server entry points: auth_, admin_, listTasks, taskAccess_, saveTask, moveTask, bulkAssignTasks, bulkUpdateTasks, taskDetails, changeSubtask, addComment, taskAttachments, taskHistory, dailyReview, commitments, workflowBoard, timelineData, workloadReport, managementReport, reportCsv, operations, saveSnapshot, saveOrgKpi, saveCompliance, userDirectory, saveTeamUser, deactivateUser, saveUserProfile, rolePolicy, adminAuditLog. Read code for complete contracts. Check all data access paths before permission changes, including callbacks, exports and indirect ID-based lookups.
 
-Database is a separate private spreadsheet resolved through DB_ID, not the GitHub repository. Existing live data must be preserved. There are 16 base schema tables and two optional lazy-created profile/visit tables. The SSOT contains their exact definitions. A developer without runtime access can still implement and test with synthetic fixtures.
+Database is a separate private spreadsheet resolved through DB_ID, not the GitHub repository. Existing live data must be preserved. There are 16 base schema tables plus optional profile/visit and project/board tables; see SSOT section 10. The SSOT contains their exact definitions. A developer without runtime access can still implement and test with synthetic fixtures.
 
 ## 4. Progress index (already documented in SSOT)
 This concise index is for orientation, not a second specification. Completed items are already transferred to SSOT; avoid reopening unless a reproducible defect is found.
@@ -64,7 +64,9 @@ This concise index is for orientation, not a second specification. Completed ite
 | Workflow trackers | Staging verified | New Joiner KRA, KRA Mapping, LMS, Policies; configurable templates |
 | Project views and reporting | Staging verified | PMS App, CRM, workload, calendar, timeline, admin reports, CSV |
 | Admin users and profiles | Staging verified | Admin/member/viewer, protected owner, profile validation, last visit, audit |
-| CI / staging publication | Staging verified | Smoke + browser gate, Ubuntu 24.04, Node 22, stable web app deployment |
+| CI / staging publication | Staging verified | Smoke + browser gate, Ubuntu 24.04, Node 22, stable owner-only web app deployment |
+| Project-board extensions | Staging verified | Phases, dependencies, assignable subtasks, columns, views, templates, rules, manual order, stable refresh |
+| Team Lead scope | Staging verified | Own/direct-report parent tasks; scoped edits; no creation/assignment/deadline revision; live UAT pending |
 | Backup copy | Partially verified | Private copy and key tables matched; restore drill remains open |
 | Reminder service | Opt-in implemented | Delivery, quotas and trigger behavior require authorized live testing |
 
@@ -76,8 +78,6 @@ Priority: P0 = production/safety gate; P1 = approved redesign completion or qual
 | ID | Priority | Work item | Status | Dependency / next action |
 |---|---|---|---|---|
 | P0-001 | P0 | Team Lead scope confirmation | AWAITING_APPROVAL | Later source implements a conservative direct-report scope. Confirm Member/Viewer shared reads, delegated creation/assignment/deadline approvals, commitment transfers and historical visibility before expanding permissions. |
-| P0-003 | P0 | Team Lead implementation / verification | READY_FOR_TEST | Already implemented in later source: own + active direct-report Member/Lead tasks, scoped edits, no create/reassign/deadline changes, global PMS blocked. Do not duplicate. Verify matching release, then authenticated UAT. |
-| P0-009 | P0 | Restore staging gate and reconcile handover | IN_PROGRESS | b4122ae fixes accessible picker name; verify CI and deployment. Reconcile SSOT/ADR/README with actual later source and user guide, preserving old decision history. |
 | P0-004 | P0 | Authenticated multi-user access validation | BLOCKED | Owner-controlled test Google accounts and approved staging access required. Confirm active identity, including cross-domain where intended. |
 | P0-005 | P0 | Live functional acceptance | BLOCKED | Authenticated access and safe test data; follow deployment runbook, record evidence without HR data. |
 | P0-006 | P0 | Isolated database restore drill | OPEN | Owner approval for isolated test project/copy; compare schema and records, test writes only against isolated copy. Never change live DB_ID. |
@@ -91,7 +91,7 @@ Priority: P0 = production/safety gate; P1 = approved redesign completion or qual
 | P2-001 | P2 | Native XLSX/PDF exports, binary uploads, external PMS integration, immutable appraisal history | AWAITING_APPROVAL | Outside current release; separate requirements and ADR before implementation. |
 
 ### Acceptance detail for the next task: P0-001 / P0-002
-Current authorization is shared-read for active Admin/Member/Viewer; only Admin manages assignments and deadlines, Member edits own tasks, Viewer cannot write. Do not mistake workstream labels or reporting hierarchy for existing access scope. Proposed Team Lead must be explicitly approved: decide whether direct reports or transitive reports, workstream intersection or union, unassigned queues, historical/reassigned records, delegation rights, deadline changes, operations dashboards, comments/documents, commitments, notifications and reports. Default deny unknown scope. Enumerate every read and write endpoint, including list aggregation, ID lookup, exports, audit, calendar/timeline, direct RPC and side-effect methods. Define non-disclosure expectations for errors. Test cross-team access, stale privilege changes, disabled users, owner protection and unexpected/missing scope. A UI-only role is unacceptable. Preserve Admin behavior and existing schema migration compatibility. Update ADR-013 and SSOT only when policy is implemented and verified; do not claim it is live before tests.
+Current authorization retains shared-read for active Admin/Member/Viewer; Team Lead has own/direct-report scoped editing and separately assigned subtask access. Only Admin manages assignments and deadlines. Viewer cannot write task execution data (personal view preferences are allowed). Do not mistake workstream labels or reporting hierarchy for existing access scope. Broader Team Lead delegation must be explicitly approved: decide whether direct reports or transitive reports, workstream intersection or union, unassigned queues, historical/reassigned records, delegation rights, deadline changes, operations dashboards, comments/documents, commitments, notifications and reports. Default deny unknown scope. Enumerate every read and write endpoint, including list aggregation, ID lookup, exports, audit, calendar/timeline, direct RPC and side-effect methods. Define non-disclosure expectations for errors. Test cross-team access, stale privilege changes, disabled users, owner protection and unexpected/missing scope. A UI-only role is unacceptable. Preserve Admin behavior and existing schema migration compatibility. Update ADR-013 and SSOT only when policy is implemented and verified; do not claim it is live before tests.
 
 ### Acceptance detail for quality and recovery
 - Browser tests: assert actual visible behavior and console/page errors, not just syntax. Never pass real database records to CI.
@@ -103,7 +103,7 @@ Current authorization is shared-read for active Admin/Member/Viewer; only Admin 
 - Personal-account / cross-domain Google identity may be unavailable in Apps Script execute-as-owner. Fail closed using active-user identity; never use effective user to impersonate caller. Do not enable anonymous access or loosen deployment permissions without explicit approval.
 - GitHub visibility and secret governance must be checked before production. Keep operational data, private identities, database IDs, backup URLs and OAuth credentials out of commits, logs, screenshots and CI artifacts. Never request or print secret values. Do not change repository sharing or permissions without owner approval.
 - Sheets is not transactional; validation and script locks reduce errors but cannot guarantee rollback of partially written rows/audits. Preserve records and reconcile failures. No automatic reinitialization.
-- Current data is shared-read across active roles. No Team Lead or row-level read restriction today.
+- Member/Viewer reads remain shared. Team Lead task access is scoped, but project configuration metadata is broadly visible; broader confidentiality needs approved policy and tests.
 - Imported owners, dates, creation/closure evidence and PMS totals may be incomplete or inconsistent; do not fabricate corrections. Historical reports use current ownership/status and available evidence, not immutable appraisal history.
 - New optional tables are lazy-created; migration must preserve older databases. Test schema changes in fixtures and isolated copy first.
 - Apps Script library documentation URL is not the web app. The correct existing deployment uses /macros/s/.../exec; obtain it from authorized deployment settings, not guessed links. Preserve deployment ID.
@@ -138,6 +138,8 @@ Transfer ledger (short, append-only):
 
 | 2026-12-09 | P0-002 write-lock authorization and commitment owner validation | b8eb026 / dbb6ded; 27 backend and two browser passed; staging 48268832228 succeeded; live UAT separate |
 
+| 2026-12-10 | P0-009 release recovery and newer Team Lead/project board baseline | b4122ae; 47 backend and 33 browser passed; staging 48497857529; SSOT section 10 / ADR-016; live UAT remains open |
+
 ## 9. Session handover template
 Copy and fill only factual information; keep the newest entry first and archive older completed details through the transfer ledger/Git history.
 
@@ -158,11 +160,11 @@ Copy and fill only factual information; keep the newest entry first and archive 
     Next exact action:
     SSOT / ADR / README transfer status:
 
-### Latest session checkpoint — 2026-12-10 (release recovery)
+### Latest session checkpoint — 2026-12-10 (release recovery completed)
 - Start 6985ec883eaa6b7cfcc46978022a4fe6c6e8ff29. CI 48483241753: backend 47/47, browser 32/33; failed test `direct add subtask and column controls are discoverable from the main board` timed out at the picker select label. Staging 48483241664 failed; no bypass.
 - Fix b4122ae: explicit accessible label on project selector and dialog. No changes to data, roles, project schemas, CI gates or credentials.
 - Current source includes Team Lead, board-first project groups, phases, dependencies, assignable/versioned subtasks, custom columns, saved personal views, project templates, advisory rules, manual ordering, profile photos, scoped refresh and onboarding/performance tools. docs/USER-GUIDE-AND-UAT.md and docs/DEPLOYMENT.md describe newer behavior; SSOT/ADR/README still have outdated December 9 scope assertions. Reconcile after reading exact source and matching CI. Existing Member/Viewer shared read remains; Team Lead is not allowed to create/assign/change deadlines. No claim of approved expanded delegation.
-- Next action: inspect run 48497857680 and 48497857529. If failure, inspect job log and fix root cause, rerun full tests; otherwise transfer verified changes to SSOT and close release recovery. Live multi-user, isolated recovery and production approval remain open.
+- Verified 47/47 backend and 33/33 browser tests (48497857680) and successful staging publish (48497857529) at b4122ae. Transferred current verified functionality to SSOT (721d254), ADR-016 (e159aa7), README (f97f7eb) and access control (8260c02). Next action: authenticated UAT and isolated recovery, or extend synthetic authorization/quality coverage if no runtime access. Confirm broader role visibility/delegation and commitment-transfer policy before expanding access. No production approval.
 
 ### Prior session checkpoint — 2026-12-09 (v2.1 authorization audit)
 - Task: P0-002; starting SHA 527b69cb; backend b8eb026; tests dbb6ded; audit doc 2d742a0.
